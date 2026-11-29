@@ -1,16 +1,20 @@
 package app.spent.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -26,157 +30,261 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.spent.AppContainer
 import app.spent.data.BreakdownRow
-import app.spent.data.dateShort
 import app.spent.data.formatMoney
+import app.spent.ui.components.BackHeader
+import app.spent.ui.components.DateField
 import app.spent.ui.components.EmptyState
-import app.spent.ui.components.HeroCard
-import app.spent.ui.components.IconChip
-import app.spent.ui.components.SectionLabel
-import app.spent.ui.components.SelectChip
+import app.spent.ui.components.LucideIcon
+import app.spent.ui.components.Segmented
 import app.spent.ui.components.Skeleton
-import app.spent.ui.components.SurfaceCard
-import app.spent.ui.components.compactMoney
+import app.spent.ui.components.pressable
 import app.spent.ui.theme.Spent
-import app.spent.ui.theme.swatchFor
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
-private val PRESETS = listOf("thisWeek" to "This week", "thisMonth" to "This month", "thisYear" to "This year")
+private val PRESETS = listOf("thisWeek" to "Week", "thisMonth" to "Month", "thisYear" to "Year", "custom" to "Custom")
+private val PHRASES = mapOf("thisWeek" to "this week", "thisMonth" to "this month", "thisYear" to "this year", "custom" to "in this range")
 
 @Composable
-fun ReportsScreen(container: AppContainer, onBack: () -> Unit) {
+private fun chartColors(): List<Color> {
+    val dark = Spent.colors.isDark
+    return if (dark) listOf(Color(0xFF6FDC8C), Color(0xFF5CC77A), Color(0xFF7FB8EA), Color(0xFFCFE8FF), Color(0xFF5A6E60))
+    else listOf(Color(0xFF1B6B33), Color(0xFF5CC77A), Color(0xFF1B4F7A), Color(0xFF7FB8EA), Color(0xFFB9C8BC))
+}
+
+@Composable
+fun ReportsScreen(container: AppContainer, onBack: () -> Unit, onSeeAll: () -> Unit = {}) {
     val c = Spent.colors
     var preset by remember { mutableStateOf("thisMonth") }
-    val value = remember(preset) { container.repo.reports(preset) }
-    LaunchedEffect(preset) { value.start() }
+    var from by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
+    var to by remember { mutableStateOf(LocalDate.now()) }
+    val value = remember(preset, from, to) { if (preset == "custom") container.repo.reports(preset, from.toString(), to.toString()) else container.repo.reports(preset) }
+    LaunchedEffect(value) { value.start() }
     val state by value.state.collectAsStateWithLifecycle()
     val data = state.data
     val currency = container.userCurrency()
+    val colors = chartColors()
 
-    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { StackHeader("Reports", onBack) }
-        item {
-            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PRESETS.forEach { (v, label) -> SelectChip(label, preset == v, { preset = v }) }
+    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        item(key = "head") { BackHeader("Reports", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) }
+        item(key = "range") {
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Segmented(PRESETS, preset, { preset = it })
+                if (preset == "custom") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        DateField("From", from, { from = it }, Modifier.weight(1f))
+                        DateField("To", to, { to = it }, Modifier.weight(1f))
+                    }
+                }
             }
         }
         if (data == null) {
-            item { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(170.dp), RoundedCornerShape(28.dp)) }
+            item { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(130.dp), RoundedCornerShape(26.dp)) }
             items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(80.dp)) }
         } else {
             val income = data.income.total
-            val spent = data.expense.total
-            val saved = income - spent
-            item(key = "hero") {
-                Box(Modifier.padding(horizontal = 20.dp)) {
-                    HeroCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text(if (saved >= 0) "You saved" else "You overspent by", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(formatMoney(kotlin.math.abs(saved), currency), color = c.heroText, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp, maxLines = 1)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                SummaryTile("Income", formatMoney(income, currency, 0), Modifier.weight(1f))
-                                SummaryTile("Spent", formatMoney(spent, currency, 0), Modifier.weight(1f))
-                            }
-                        }
-                    }
+            val expense = data.expense.total
+            val top = data.expense.breakdown.firstOrNull()
+            val trend = data.monthlyTrend
+            val thisM = trend.lastOrNull()
+            val prevM = trend.getOrNull(trend.size - 2)
+            val insight = if (preset == "thisMonth" && thisM != null && prevM != null && prevM.expense > 0 && top != null) {
+                val diff = (((thisM.expense - prevM.expense).toDouble() / prevM.expense) * 100).roundToInt()
+                val prevName = YearMonth.parse(prevM.month).month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
+                "Spending is ${abs(diff)}% ${if (diff <= 0) "less" else "more"} than $prevName, mostly on ${top.name}."
+            } else if (top != null) {
+                "${top.name} was your biggest spend: ${top.percent.roundToInt()}% (${formatMoney(top.amount, currency, 0)})."
+            } else null
+
+            item(key = "story") {
+                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Story(income, expense, currency, PHRASES[preset] ?: "")
+                    if (insight != null) Insight(insight)
                 }
             }
-            if (data.expense.breakdown.isEmpty() && data.income.breakdown.isEmpty()) {
-                item { EmptyState("chart-pie", "Nothing in this period", "Add some transactions and they show up here.") }
-            }
-            if (data.expense.breakdown.isNotEmpty()) {
-                item { SectionLabel("Where it went", Modifier.padding(horizontal = 24.dp)) }
-                item { BreakdownCard(data.expense.breakdown, currency) }
-            }
-            if (data.income.breakdown.isNotEmpty()) {
-                item { SectionLabel("Where it came from", Modifier.padding(horizontal = 24.dp)) }
-                item { BreakdownCard(data.income.breakdown, currency) }
-            }
-            if (data.monthlyTrend.isNotEmpty()) {
-                item { SectionLabel("Month by month", Modifier.padding(horizontal = 24.dp)) }
-                item {
-                    SurfaceCard(Modifier.padding(horizontal = 20.dp)) {
-                        val peak = data.monthlyTrend.maxOf { maxOf(it.income, it.expense) }.coerceAtLeast(1)
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Row(Modifier.fillMaxWidth().height(140.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.Bottom) {
-                                data.monthlyTrend.takeLast(6).forEach { m ->
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom, modifier = Modifier.fillMaxHeight()) {
-                                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-                                            Bar(m.income.toFloat() / peak, c.income)
-                                            Bar(m.expense.toFloat() / peak, c.expense)
-                                        }
-                                        Text(m.month.takeLast(5).let { monthLabel(it) }, color = c.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-                                    }
-                                }
-                            }
-                            Text("Highest month ${compactMoney(peak, currency)}", color = c.textSecondary, fontSize = 12.sp)
-                        }
-                    }
+            if (top != null) item(key = "top") { TopCategories(data.expense.breakdown, currency, colors, onSeeAll) }
+            item(key = "where") { WhereItWent(data.expense.breakdown, data.income.breakdown, currency, colors) }
+            if (trend.isNotEmpty()) item(key = "monthly") {
+                MonthlySpending(trend.takeLast(6).map { it.month to it.expense }) { month ->
+                    val ym = YearMonth.parse(month)
+                    from = ym.atDay(1)
+                    to = ym.atEndOfMonth()
+                    preset = "custom"
                 }
             }
-            if (data.accountsAnalysis.isNotEmpty()) {
-                item { SectionLabel("By account", Modifier.padding(horizontal = 24.dp)) }
-                items(data.accountsAnalysis, key = { "a" + it.id }) { a ->
-                    SurfaceCard(Modifier.padding(horizontal = 20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            IconChip(a.icon, a.color, size = 44.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(a.name, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text("In ${formatMoney(a.incomeInRange, a.currency, 0)} · Out ${formatMoney(a.expenseInRange, a.currency, 0)}", color = c.textSecondary, fontSize = 12.5.sp, maxLines = 1)
-                            }
-                            Text(formatMoney(a.netInRange, a.currency, 0, signed = true), color = if (a.netInRange >= 0) c.income else c.expense, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                    }
-                }
-            }
-            item { Text("${data.range.start.dateShort()} to ${data.range.end.dateShort()}", color = c.textSecondary, fontSize = 12.5.sp, modifier = Modifier.padding(horizontal = 24.dp)) }
+            if (data.expense.breakdown.isEmpty() && data.income.breakdown.isEmpty()) item(key = "empty") { EmptyState("chart-pie", "Nothing in this period", "Add some transactions and they show up here.") }
         }
     }
 }
 
-private fun monthLabel(yyyyMm: String): String {
-    val m = yyyyMm.takeLast(2).toIntOrNull() ?: return yyyyMm
-    return listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").getOrElse(m - 1) { yyyyMm }
-}
-
 @Composable
-private fun SummaryTile(label: String, value: String, modifier: Modifier) {
+private fun Story(income: Long, expense: Long, currency: String, phrase: String) {
     val c = Spent.colors
-    Column(
-        modifier.clip(RoundedCornerShape(20.dp)).background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.2f)).padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(label, color = c.heroTextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-        Text(value, color = c.heroText, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+    val saved = income - expense
+    val over = saved < 0
+    val percent = if (income > 0) ((saved.toDouble() / income) * 100).roundToInt().coerceIn(0, 100) else 0
+    val whole = { m: Long -> formatMoney(m, currency, 0) }
+    val tint = if (over) c.expense else c.heroText
+    val tint2 = if (over) c.expense else c.heroTextSecondary
+    val shown by animateFloatAsState(percent / 100f, tween(900), label = "storyRing")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).then(if (over) Modifier.background(c.expenseSubtle) else Modifier.background(c.heroBrush)).padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.size(96.dp)) {
+                    val stroke = 12.dp.toPx()
+                    val inset = stroke / 2
+                    val arc = Size(size.width - stroke, size.height - stroke)
+                    drawArc(tint.copy(alpha = 0.25f), 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(stroke))
+                    if (shown > 0f) drawArc(tint, -90f, 360f * shown, false, Offset(inset, inset), arc, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+                Text(if (over) "0%" else "$percent%", color = tint, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Column(Modifier.weight(1f)) {
+                Text(if (over) "You spent more than you earned $phrase" else "You saved $phrase", color = tint2, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(if (over) whole(abs(saved)) else whole(saved), color = tint, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Text(
+                    if (income > 0) (if (over) "short, from ${whole(income)} earned" else "of ${whole(income)} earned") else "No income recorded",
+                    color = tint2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            for ((label, v) in listOf("Income" to income, "Spent" to expense)) {
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(c.surface2).padding(horizontal = 12.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(whole(v), color = c.textPrimary, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun Bar(fraction: Float, color: androidx.compose.ui.graphics.Color) {
-    Box(Modifier.width(12.dp).fillMaxHeight(fraction.coerceIn(0.02f, 1f)).clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)).background(color))
+private fun Insight(text: String) {
+    val c = Spent.colors
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.accentSubtle).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.accent), contentAlignment = Alignment.Center) { LucideIcon("trending-up", size = 18.dp, tint = c.textOnAccent) }
+        Text(text, color = c.accentHover, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
-private fun BreakdownCard(rows: List<BreakdownRow>, currency: String) {
+private fun TopCategories(rows: List<BreakdownRow>, currency: String, colors: List<Color>, onSeeAll: () -> Unit) {
     val c = Spent.colors
-    SurfaceCard(Modifier.padding(horizontal = 20.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            rows.take(8).forEach { r ->
-                val sw = swatchFor(r.color, c.isDark)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        IconChip(r.icon, r.color, size = 34.dp)
-                        Text(r.name, color = c.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), maxLines = 1)
-                        Text(formatMoney(r.amount, currency, 0), color = c.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.ExtraBold)
-                        Text("${r.percent.toInt()}%", color = c.textSecondary, fontSize = 12.5.sp, modifier = Modifier.width(36.dp))
+    val top = rows.take(4)
+    val max = maxOf(1L, top.maxOf { it.amount })
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface2).padding(18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("Top categories", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("See all", color = c.accentHover, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.pressable(onSeeAll, scaleTo = 0.95f))
+        }
+        Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            top.forEachIndexed { i, r ->
+                Column {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(r.name, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(formatMoney(r.amount, currency, 0), color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     }
-                    Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(c.surface)) {
-                        Box(Modifier.fillMaxWidth((r.percent / 100.0).toFloat().coerceIn(0.01f, 1f)).height(6.dp).clip(CircleShape).background(sw.fg))
+                    Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(8.dp).clip(CircleShape).background(c.bg)) {
+                        val frac by animateFloatAsState(maxOf(0.03f, r.amount.toFloat() / max), tween(700), label = "topBar")
+                        Box(Modifier.fillMaxWidth(frac).height(8.dp).clip(CircleShape).background(colors[i % colors.size]))
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WhereItWent(expense: List<BreakdownRow>, income: List<BreakdownRow>, currency: String, colors: List<Color>) {
+    val c = Spent.colors
+    var tab by remember { mutableStateOf("EXPENSE") }
+    val rows = if (tab == "EXPENSE") expense else income
+    val top = rows.take(4)
+    val rest = rows.drop(4)
+    val slices = if (rest.isEmpty()) top else top + BreakdownRow(null, "Other", "circle", "slate", rest.sumOf { it.amount }, rest.sumOf { it.percent })
+    val total = rows.sumOf { it.amount }
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.surface2).padding(18.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Where it went", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Box(Modifier.width(176.dp)) { Segmented(listOf("EXPENSE" to "Expense", "INCOME" to "Income"), tab, { tab = it }) }
+        }
+        if (rows.isEmpty()) {
+            Text("No ${if (tab == "EXPENSE") "expenses" else "income"} in this range", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp))
+        } else {
+            Row(Modifier.padding(top = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                Box(Modifier.size(120.dp), contentAlignment = Alignment.Center) {
+                    val sweep by animateFloatAsState(1f, tween(900), label = "donut")
+                    Canvas(Modifier.size(120.dp)) {
+                        val stroke = 19.dp.toPx() * (size.width / 120.dp.toPx())
+                        val radius = 44.dp.toPx()
+                        val topLeft = Offset(size.width / 2 - radius, size.height / 2 - radius)
+                        var start = -90f
+                        slices.forEachIndexed { i, s ->
+                            val angle = (s.percent / 100.0 * 360.0).toFloat() * sweep
+                            drawArc(colors[i % colors.size], start, angle, false, topLeft, Size(radius * 2, radius * 2), style = Stroke(stroke))
+                            start += (s.percent / 100.0 * 360.0).toFloat() * sweep
+                        }
+                    }
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(if (tab == "EXPENSE") "Spent" else "Earned", color = c.textSecondary, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                        Text(formatMoney(total, currency, 0), color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    slices.forEachIndexed { i, s ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.size(12.dp).clip(RoundedCornerShape(4.dp)).background(colors[i % colors.size]))
+                            Text(s.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("${s.percent.roundToInt()}%", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MonthlySpending(data: List<Pair<String, Long>>, onPick: (String) -> Unit) {
+    val c = Spent.colors
+    val colors = chartColors()
+    val max = maxOf(1L, data.maxOf { it.second })
+    val current = data.lastOrNull()?.first
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.surface2).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+            Text("Monthly spending", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("Last 6 months", color = c.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Row(Modifier.padding(top = 14.dp).fillMaxWidth().height(132.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+            data.forEach { (month, expense) ->
+                val isCurrent = month == current
+                val target = maxOf(8f, expense.toFloat() / max * 108f)
+                val h by animateFloatAsState(target, tween(700), label = "monthBar")
+                Column(Modifier.weight(1f).pressable({ onPick(month) }, scaleTo = 0.95f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth().height(h.dp).clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp)).background(if (isCurrent) c.accent else colors[4]))
+                    Text(YearMonth.parse(month).month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH), color = if (isCurrent) c.accentHover else c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.SemiBold)
                 }
             }
         }

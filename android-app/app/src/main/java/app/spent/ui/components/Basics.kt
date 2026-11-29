@@ -144,13 +144,13 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 }
 
 @Composable
-fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: String? = null, destructive: Boolean = false, enabled: Boolean = true) {
+fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: String? = null, destructive: Boolean = false, enabled: Boolean = true, onCard: Boolean = false) {
     val c = Spent.colors
     Box(
         modifier = modifier
             .height(52.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(if (destructive) c.expenseSubtle else c.surface2)
+            .background(if (onCard) c.surface else if (destructive) c.expenseSubtle else c.surface2)
             .pressable(onClick, enabled = enabled)
             .padding(horizontal = 18.dp),
         contentAlignment = Alignment.Center,
@@ -190,8 +190,8 @@ fun SquareIconButton(icon: String, label: String, onClick: () -> Unit, modifier:
 }
 
 @Composable
-fun BackHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, action: @Composable (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+fun BackHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, bottomPadding: Dp = 0.dp, action: @Composable (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPadding), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         SquareIconButton("chevron-left", "Back", onBack)
         Box(Modifier.weight(1f)) { ScreenTitle(title) }
         action?.invoke()

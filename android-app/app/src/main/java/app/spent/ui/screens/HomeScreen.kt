@@ -402,9 +402,9 @@ private fun niceStep(raw: Double): Double {
 }
 
 @Composable
-fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, over: Boolean = false) {
+fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, over: Boolean = false, warn: Boolean = false) {
     val c = Spent.colors
-    Box(modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(c.surface)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(8.dp).clip(CircleShape).background(if (over) c.expense else c.accent))
+    Box(modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.surface)) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(10.dp).clip(CircleShape).background(if (over) c.expense else if (warn) c.warning else c.accent))
     }
 }

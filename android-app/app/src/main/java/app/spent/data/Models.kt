@@ -27,6 +27,7 @@ data class User(
     val emailVerified: String? = null,
     val pendingEmail: String? = null,
     val lastBackupAt: String? = null,
+    val createdAt: String? = null,
 )
 
 @Serializable
@@ -260,11 +261,15 @@ data class LoanState(
 
 @Serializable
 data class LoanPaymentDetail(
-    val transactionId: String,
+    val key: String = "",
+    val paymentId: String = "",
+    val transactionId: String? = null,
+    val manual: Boolean = false,
     val title: String = "",
+    val note: String? = null,
     val date: String = "",
     val amount: Long = 0,
-    val accountId: String = "",
+    val accountId: String? = null,
     val status: String = "COMPLETED",
 )
 
@@ -434,3 +439,9 @@ data class CalendarMonth(
 
 @Serializable
 data class ActionResult(val error: String? = null, val id: String? = null, val archived: Boolean = false)
+
+@Serializable
+data class BudgetTxCategory(val icon: String = "circle", val color: String = "slate")
+
+@Serializable
+data class BudgetTx(val id: String, val title: String = "", val date: String = "", val amount: Long = 0, val category: BudgetTxCategory? = null)

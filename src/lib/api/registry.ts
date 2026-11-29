@@ -136,7 +136,10 @@ export const QUERIES: Record<string, Query> = {
   categoryInsights: (_u, a) => getCategoryInsightsAction(String(a.id)),
   suggestedCategories: () => getSuggestedCategoriesAction(),
   tags: (userId) => getTags(userId),
-  budgets: async (userId) => getBudgets(userId, (await loadUser(userId)).currency, { includeArchived: true }),
+  budgets: async (userId, a) => {
+    const referenceDate = typeof a.month === "string" && /^\d{4}-\d{2}$/.test(a.month) ? new Date(`${a.month}-01T00:00:00`) : undefined;
+    return getBudgets(userId, (await loadUser(userId)).currency, { includeArchived: true, referenceDate });
+  },
   budgetTransactions: (_u, a) => getBudgetTransactionsAction(String(a.id), new Date(a.periodStart), new Date(a.periodEnd), String(a.currency)),
   goals: async (userId) => getGoals(userId, (await loadUser(userId)).currency, { includeArchived: true }),
   goalContributions: (_u, a) => getGoalContributionsAction(String(a.id)),

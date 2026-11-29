@@ -117,29 +117,23 @@ class ScreenshotsTest {
         }
     }
 
-    @Test
-    fun stackScreens() {
+    private fun stack(name: String, dark: Boolean = false, content: @Composable (AppContainer) -> Unit) {
         val c = container()
-        val screen = androidx.compose.runtime.mutableStateOf(0)
-        draw(false) {
-            when (screen.value) {
-                0 -> BudgetsScreen(c) {}
-                1 -> GoalsScreen(c) {}
-                2 -> RecurringScreen(c) {}
-                3 -> CalendarScreen(c, {}) {}
-                4 -> ReportsScreen(c) {}
-                5 -> CategoriesScreen(c) {}
-                6 -> PreferencesScreen(c) {}
-                7 -> ProfileScreen(c) {}
-                8 -> AboutScreen {}
-                9 -> BackupScreen(c) {}
-                else -> NotificationsScreen(c) {}
-            }
-        }
-        val names = listOf("budgets", "goals", "recurring", "calendar", "reports", "categories", "preferences", "profile", "about", "backup", "notifications")
-        names.forEachIndexed { i, n ->
-            screen.value = i
-            shot(n)
-        }
+        draw(dark) { content(c) }
+        shot(name)
     }
+
+    @Test fun budgets() = stack("budgets") { BudgetsScreen(it) {} }
+    @Test fun goals() = stack("goals") { GoalsScreen(it) {} }
+    @Test fun recurring() = stack("recurring") { RecurringScreen(it) {} }
+    @Test fun calendar() = stack("calendar") { CalendarScreen(it, {}, {}) }
+    @Test fun reports() = stack("reports") { ReportsScreen(it, {}) }
+    @Test fun categories() = stack("categories") { CategoriesScreen(it) {} }
+    @Test fun preferences() = stack("preferences") { PreferencesScreen(it) {} }
+    @Test fun profile() = stack("profile") { ProfileScreen(it) {} }
+    @Test fun about() = stack("about") { AboutScreen {} }
+    @Test fun backup() = stack("backup") { BackupScreen(it) {} }
+    @Test fun loans() = stack("loans") { app.spent.ui.screens.LoansScreen(it, {}) {} }
+    @Test fun contact() = stack("contact") { app.spent.ui.screens.ContactScreen(it) {} }
+    @Test fun notifications() = stack("notifications") { NotificationsScreen(it) {} }
 }

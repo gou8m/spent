@@ -11,6 +11,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import app.spent.data.fmtMonthShortYear
+import app.spent.data.toDeviceDate
+import app.spent.ui.components.LucideIcon
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,6 +74,23 @@ import app.spent.ui.theme.Spent
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
+/** A ring that fills clockwise with the percent, as on the website. */
+@Composable
+fun ProgressRing(percent: Double, size: Dp, track: Color, fill: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val shown by animateFloatAsState((percent.coerceIn(0.0, 100.0) / 100.0).toFloat(), animationSpec = tween(900), label = "ring")
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.size(size)) {
+            val stroke = (size.toPx() * 0.115f).let { Math.round(it).toFloat() }
+            val inset = stroke / 2
+            val arc = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke)
+            val topLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+            drawArc(track, 0f, 360f, false, topLeft, arc, style = Stroke(stroke))
+            drawArc(fill, -90f, 360f * shown, false, topLeft, arc, style = Stroke(stroke, cap = StrokeCap.Round))
+        }
+        content()
+    }
+}
+
 @Composable
 fun GoalsScreen(container: AppContainer, onBack: () -> Unit) {
     val c = Spent.colors
@@ -64,34 +100,58 @@ fun GoalsScreen(container: AppContainer, onBack: () -> Unit) {
     var open by remember { mutableStateOf<Goal?>(null) }
     var editing by remember { mutableStateOf<Goal?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val sky = if (c.isDark) Color(0xFF0F1D2B) else Color(0xFFC4E4FF)
+    val skyText = if (c.isDark) Color(0xFFCFE8FF) else Color(0xFF123049)
+    val skyText2 = if (c.isDark) Color(0xFFA9CBE8) else Color(0xFF26506F)
 
-    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { StackHeader("Goals", onBack) { SquareIconButton("plus", "New goal", { adding = true }, filled = true) } }
+    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+        item(key = "head") {
+            Row(Modifier.statusBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Goals", color = c.accentHover, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, modifier = Modifier.weight(1f))
+                SquareIconButton("plus", "New goal", { adding = true }, filled = true)
+            }
+        }
         if (goals == null) {
             items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(110.dp)) }
+        } else if (goals.isEmpty()) {
+            item(key = "empty") { EmptyState("target", "No goals yet", "Set a savings target and track your progress toward it.") }
         } else {
-            val list = goals.filter { it.status != "ARCHIVED" }
-            if (list.isEmpty()) {
-                item {
-                    EmptyState("target", "No goals yet", "Save towards something. Add money any time and watch the bar fill.") {
-                        PrimaryButton("New goal", { adding = true }, Modifier.padding(horizontal = 20.dp), icon = "plus")
+            val active = goals.filter { it.status == "ACTIVE" }
+            val completed = goals.filter { it.status == "COMPLETED" }
+            val archived = goals.filter { it.status == "ARCHIVED" }
+            val closest = active.maxByOrNull { it.percent }
+            val months = closest?.targetDate?.let { maxOf(1L, ChronoUnit.MONTHS.between(LocalDate.now().withDayOfMonth(1), it.toDeviceDate().withDayOfMonth(1))) }
+            val monthly = if (closest != null && months != null) closest.remaining / months else null
+            if (closest != null) item(key = "closest") {
+                Row(
+                    Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(sky).padding(22.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    ProgressRing(closest.percent, 124.dp, Color.White, Color(0xFF1B4F7A)) {
+                        Text("${closest.percent.roundToInt()}%", color = skyText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Closest goal", color = skyText, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text(closest.name, color = skyText, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                        Text("${formatMoney(closest.currentAmount, closest.currency)} of ${formatMoney(closest.targetAmount, closest.currency)}", color = skyText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+                        Text(
+                            (closest.targetDate?.let { "Due ${it.toDeviceDate().fmtMonthShortYear()}" } ?: "No deadline") + (if (monthly != null) " · ${formatMoney(monthly, closest.currency)} / month" else ""),
+                            color = skyText2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp),
+                        )
                     }
                 }
             }
-            items(list, key = { it.id }) { g ->
-                SurfaceCard(Modifier.padding(horizontal = 20.dp), onClick = { open = g }) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            IconChip(g.icon, g.color, size = 44.dp)
-                            Column(Modifier.weight(1f)) {
-                                Text(g.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text(if (g.status == "COMPLETED") "Reached" else g.targetDate?.let { "By ${it.dateLong()}" } ?: "No date", color = c.textSecondary, fontSize = 12.5.sp)
-                            }
-                            Text("${g.percent.toInt()}%", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                        }
-                        ProgressBar((g.percent / 100.0).toFloat())
-                        Text("${formatMoney(g.currentAmount, g.currency)} of ${formatMoney(g.targetAmount, g.currency)}", color = c.textSecondary, fontSize = 13.sp)
-                    }
+            item(key = "all") {
+                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("All goals", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { (active + completed).forEach { g -> GoalCard(g) { open = g } } }
+                }
+            }
+            if (archived.isNotEmpty()) item(key = "archived") {
+                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text("Archived", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Column(Modifier.alpha(0.6f), verticalArrangement = Arrangement.spacedBy(10.dp)) { archived.forEach { g -> GoalCard(g) { open = g } } }
                 }
             }
         }
@@ -99,6 +159,39 @@ fun GoalsScreen(container: AppContainer, onBack: () -> Unit) {
     open?.let { g -> GoalDetailSheet(container, g, onClose = { open = null }, onEdit = { editing = g; open = null }) }
     editing?.let { g -> GoalFormSheet(container, g, onClose = { editing = null }, onSaved = { editing = null }) }
     if (adding) GoalFormSheet(container, null, onClose = { adding = false }, onSaved = { adding = false })
+}
+
+@Composable
+private fun GoalCard(g: Goal, onClick: () -> Unit) {
+    val c = Spent.colors
+    if (g.status == "COMPLETED") {
+        SurfaceCard(Modifier.fillMaxWidth(), onClick = onClick, color = c.accentSubtle) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.accent), contentAlignment = Alignment.Center) { LucideIcon("check", size = 22.dp, tint = c.textOnAccent, strokeWidth = 2.5f) }
+                Column(Modifier.weight(1f)) {
+                    Text(g.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("Completed · ${formatMoney(g.currentAmount, g.currency)}", color = c.accentHover, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        return
+    }
+    SurfaceCard(Modifier.fillMaxWidth(), onClick = onClick) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconChip(g.icon, g.color, size = 52.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(g.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(g.targetDate?.let { "Due ${it.toDeviceDate().fmtMonthShortYear()}" } ?: "No deadline", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(formatMoney(g.currentAmount, g.currency), color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("of ${formatMoney(g.targetAmount, g.currency)}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1)
+                }
+            }
+            ProgressBar((g.percent / 100.0).toFloat(), Modifier.padding(top = 12.dp))
+        }
+    }
 }
 
 @Composable

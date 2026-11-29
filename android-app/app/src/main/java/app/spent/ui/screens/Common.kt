@@ -2,6 +2,8 @@ package app.spent.ui.screens
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,5 +24,5 @@ fun bootstrapData(container: AppContainer): Bootstrap? {
 /** The header of a screen that sits on top of the tabs: back button, title, optional action. */
 @Composable
 fun StackHeader(title: String, onBack: () -> Unit, action: @Composable (() -> Unit)? = null) {
-    Box(Modifier.statusBarsPadding()) { BackHeader(title, onBack, action = action) }
+    Box(Modifier.statusBarsPadding().padding(top = 20.dp)) { BackHeader(title, onBack, action = action) }
 }

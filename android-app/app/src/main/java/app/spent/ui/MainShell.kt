@@ -92,6 +92,8 @@ object Routes {
     const val BACKUP = "backup"
     const val ABOUT = "about"
     const val CATEGORIES = "categories"
+    const val CONTACT = "contact"
+    const val LOANS = "loans"
 }
 
 private data class Tab(val route: String, val label: String, val icon: String)
@@ -120,6 +122,7 @@ fun MainShell(container: AppContainer) {
     var addOpen by remember { mutableStateOf(false) }
     var editTx by remember { mutableStateOf<app.spent.data.Transaction?>(null) }
     var duplicateOf by remember { mutableStateOf<app.spent.data.Transaction?>(null) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { container.repo.bootstrap.start() }
@@ -151,22 +154,27 @@ fun MainShell(container: AppContainer) {
                 )
             }
             composable(Routes.TRANSACTIONS) { TransactionsScreen(container, txRefresh, onBack = { nav.switchTab(Routes.HOME) }) { openTx = it } }
-            composable(Routes.ACCOUNTS) { AccountsScreen(container) { openTx = it } }
+            composable(Routes.ACCOUNTS) { AccountsScreen(container, onBack = { nav.switchTab(Routes.HOME) }, onOpenLoans = { nav.navigate(Routes.LOANS) }) { openTx = it } }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     container,
                     onProfile = { nav.navigate(Routes.PROFILE) },
                     onPreferences = { nav.navigate(Routes.PREFERENCES) },
+                    onContact = { nav.navigate(Routes.CONTACT) },
                     onBackup = { nav.navigate(Routes.BACKUP) },
                     onAbout = { nav.navigate(Routes.ABOUT) },
+                    onHowToUse = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.spentonline.in/get-started"))) } },
+                    onMenu = { menuOpen = true },
                 )
             }
             composable(Routes.BUDGETS) { BudgetsScreen(container) { nav.popBackStack() } }
             composable(Routes.GOALS) { GoalsScreen(container) { nav.popBackStack() } }
             composable(Routes.RECURRING) { RecurringScreen(container) { nav.popBackStack() } }
-            composable(Routes.CALENDAR) { CalendarScreen(container, { nav.popBackStack() }) { openTx = it } }
-            composable(Routes.REPORTS) { ReportsScreen(container) { nav.popBackStack() } }
+            composable(Routes.CALENDAR) { CalendarScreen(container, { nav.popBackStack() }, onOpenTransaction = { openTx = it }, onAddTransaction = { addOpen = true }) }
+            composable(Routes.REPORTS) { ReportsScreen(container, { nav.popBackStack() }, onSeeAll = { nav.switchTab(Routes.TRANSACTIONS) }) }
             composable(Routes.NOTIFICATIONS) { NotificationsScreen(container) { nav.popBackStack() } }
+            composable(Routes.LOANS) { app.spent.ui.screens.LoansScreen(container, { nav.popBackStack() }) { openTx = it } }
+            composable(Routes.CONTACT) { app.spent.ui.screens.ContactScreen(container) { nav.popBackStack() } }
             composable(Routes.PROFILE) { ProfileScreen(container) { nav.popBackStack() } }
             composable(Routes.PREFERENCES) { PreferencesScreen(container) { nav.popBackStack() } }
             composable(Routes.BACKUP) { BackupScreen(container) { nav.popBackStack() } }

@@ -16,6 +16,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import app.spent.ui.components.LucideIcon
+import app.spent.ui.components.pressable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,27 +86,37 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
     }
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        StackHeader("Backup and restore", onBack)
+        StackHeader("Backup & restore", onBack)
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             HeroCard {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Backup", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Text("A full copy of your data", color = c.heroText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                    PrimaryButton("Download backup", { save.launch("spent-backup-${LocalDate.now()}.json") }, loading = busy, icon = "download")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        LucideIcon("shield-check", size = 20.dp, tint = c.heroTextSecondary)
+                        Text("Backup", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("A full copy of your data", color = c.heroText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
+                    Row(
+                        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).pressable({ if (!busy) save.launch("spent-backup-${LocalDate.now()}.json") }, scaleTo = 0.98f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        LucideIcon("download", size = 18.dp, tint = c.heroText)
+                        Text(if (busy) "Saving…" else "Download backup", color = c.heroText, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
             }
             SurfaceCard {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Restore from backup", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("Replaces all your data with the file.", color = c.textSecondary, fontSize = 13.5.sp)
-                    SecondaryButton("Restore", { pick.launch(arrayOf("application/json", "text/plain", "*/*")) }, Modifier.fillMaxWidth(), icon = "upload")
+                    SecondaryButton("Restore", { pick.launch(arrayOf("application/json", "text/plain", "*/*")) }, Modifier.fillMaxWidth(), icon = "upload", onCard = true)
                 }
             }
             SurfaceCard(color = c.expenseSubtle) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Danger zone", color = c.expense, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text("Resets everything to a fresh start. Back up first.", color = c.expense.copy(alpha = 0.85f), fontSize = 13.5.sp)
-                    SecondaryButton("Clear all data", { confirmClear = true }, Modifier.fillMaxWidth(), destructive = true, icon = "trash-2")
+                    SecondaryButton("Clear all data", { confirmClear = true }, Modifier.fillMaxWidth(), destructive = true, onCard = true)
                 }
             }
             if (message != null) Text(message!!, color = c.textSecondary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)

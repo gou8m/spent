@@ -12,6 +12,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import app.spent.data.fmtLong
+import app.spent.data.fmtShort
+import app.spent.ui.components.BackHeader
+import app.spent.ui.components.SpentSheet
+import app.spent.ui.components.pressable
+import java.time.temporal.ChronoUnit
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -59,69 +75,95 @@ import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 private fun frequencyLabel(r: Recurring): String {
-    val unit = when (r.frequency) {
-        "DAILY" -> "day"
-        "WEEKLY" -> "week"
-        "MONTHLY" -> "month"
-        else -> "year"
+    val (one, many) = when (r.frequency) {
+        "DAILY" -> "Daily" to "days"
+        "WEEKLY" -> "Weekly" to "weeks"
+        "MONTHLY" -> "Monthly" to "months"
+        "YEARLY" -> "Yearly" to "years"
+        else -> r.frequency to ""
     }
-    return if (r.interval <= 1) "Every $unit" else "Every ${r.interval} ${unit}s"
+    return if (r.interval <= 1) one else "Every ${r.interval} $many"
 }
+
+/** Occurrences per month, so every cadence can be added up as a monthly figure. */
+private fun monthlyFactor(frequency: String, interval: Int): Double {
+    val per = when (frequency) { "DAILY" -> 365.0 / 12; "WEEKLY" -> 52.0 / 12; "MONTHLY" -> 1.0; "YEARLY" -> 1.0 / 12; else -> 1.0 }
+    return per / maxOf(1, interval)
+}
+
+private const val UPCOMING_WINDOW_DAYS = 7
 
 @Composable
 fun RecurringScreen(container: AppContainer, onBack: () -> Unit) {
     val c = Spent.colors
-    val scope = rememberCoroutineScope()
     LaunchedEffect(Unit) { container.repo.recurring.start() }
     val state by container.repo.recurring.state.collectAsStateWithLifecycle()
     val data = state.data
+    val currency = container.userCurrency()
+    var detail by remember { mutableStateOf<Recurring?>(null) }
     var editing by remember { mutableStateOf<Recurring?>(null) }
     var adding by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf<DueConfirmation?>(null) }
+    var tab by remember { mutableStateOf("all") }
+    val sky = if (c.isDark) Color(0xFF0F1D2B) else Color(0xFFC4E4FF)
+    val skyText = if (c.isDark) Color(0xFFCFE8FF) else Color(0xFF123049)
+    val skyText2 = if (c.isDark) Color(0xFFA9CBE8) else Color(0xFF26506F)
 
-    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { StackHeader("Recurring", onBack) { SquareIconButton("plus", "New repeating item", { adding = true }, filled = true) } }
+    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        item(key = "head") { BackHeader("Recurring", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) { SquareIconButton("plus", "New recurring", { adding = true }, filled = true) } }
         if (data == null) {
             items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(84.dp)) }
         } else {
             if (data.due.isNotEmpty()) {
-                item { SectionLabel("Needs your amount", Modifier.padding(horizontal = 24.dp)) }
-                items(data.due, key = { "d" + it.id }) { d ->
-                    SurfaceCard(Modifier.padding(horizontal = 20.dp), onClick = { confirming = d }, color = c.warningSubtle) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Column(Modifier.weight(1f)) {
-                                Text(d.title, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                Text("${d.date.dateShort()} · ${d.accountName}", color = c.textSecondary, fontSize = 12.5.sp)
+                item(key = "due") {
+                    Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel("Needs your amount", Modifier.padding(horizontal = 4.dp))
+                        data.due.forEach { d ->
+                            SurfaceCard(Modifier.fillMaxWidth(), onClick = { confirming = d }, color = c.warningSubtle) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(d.title, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text("${d.date.dateShort()} · ${d.accountName}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+                                    }
+                                    Text("Confirm", color = c.warning, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                                }
                             }
-                            Text("Confirm", color = c.warning, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
                         }
                     }
                 }
             }
-            if (data.rules.isEmpty()) {
-                item {
-                    EmptyState("repeat", "Nothing repeating", "Rent, salary and subscriptions can be added on their day, even month-end or the last working day.") {
-                        PrimaryButton("New repeating item", { adding = true }, Modifier.padding(horizontal = 20.dp), icon = "plus")
+            val rules = data.rules
+            if (rules.isEmpty()) {
+                item(key = "empty") { EmptyState("repeat", "No recurring transactions yet", "Add rent, salary or subscriptions once.") }
+            } else {
+                val today = LocalDate.now()
+                val bills = rules.filter { it.isActive && it.type == "EXPENSE" && it.currency == currency }
+                val committed = Math.round(bills.sumOf { it.amount * monthlyFactor(it.frequency, it.interval) })
+                val nextDays = bills.map { ChronoUnit.DAYS.between(today, it.nextOccurrence.toLocalDate()) }.filter { it >= 0 }
+                val nextDue = nextDays.minOrNull()
+                item(key = "summary") {
+                    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(sky).padding(horizontal = 22.dp, vertical = 18.dp)) {
+                        Text("Committed each month", color = skyText2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(formatMoney(committed, currency), color = skyText, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                        Text(
+                            "${bills.size} ${if (bills.size == 1) "recurring item" else "recurring items"}" + (if (nextDue != null) " · next due " + (if (nextDue == 0L) "today" else if (nextDue == 1L) "tomorrow" else "in $nextDue days") else ""),
+                            color = skyText2, fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                        )
                     }
                 }
-            }
-            items(data.rules, key = { it.id }) { r ->
-                SurfaceCard(Modifier.padding(horizontal = 20.dp), onClick = { editing = r }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        IconChip(r.category?.icon ?: "repeat", r.category?.color ?: "slate", size = 46.dp)
-                        Column(Modifier.weight(1f)) {
-                            Text(r.title, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text("${frequencyLabel(r)} · next ${r.nextOccurrence.dateShort()}", color = c.textSecondary, fontSize = 12.5.sp, maxLines = 1)
-                        }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                formatMoney(if (r.type == "EXPENSE") -r.amount else r.amount, r.currency, signed = r.type == "INCOME"),
-                                color = if (r.type == "INCOME") c.income else c.textPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                            )
-                            SpentSwitch(r.isActive, { on -> scope.launch { container.repo.act("setRecurringActiveAction", r.id, on) } })
+                item(key = "tabs") { Box(Modifier.padding(horizontal = 20.dp)) { Segmented(listOf("all" to "All", "bills" to "Bills", "income" to "Income"), tab, { tab = it }) } }
+                val visible = rules.filter { if (tab == "bills") it.type == "EXPENSE" else if (tab == "income") it.type == "INCOME" else true }
+                if (visible.isEmpty()) {
+                    item(key = "none") { Text("Nothing here yet.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 40.dp)) }
+                } else {
+                    val comingUp = visible.filter { it.isActive && ChronoUnit.DAYS.between(today, it.nextOccurrence.toLocalDate()) <= UPCOMING_WINDOW_DAYS }
+                    val later = visible.filter { it !in comingUp }
+                    listOf("Coming up" to comingUp, "Later" to later).filter { it.second.isNotEmpty() }.forEach { (label, items) ->
+                        item(key = "g-$label-$tab") {
+                            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                SectionLabel(label, Modifier.padding(horizontal = 4.dp))
+                                items.forEach { r -> RecurringCard(r) { detail = r } }
+                            }
                         }
                     }
                 }
@@ -130,8 +172,101 @@ fun RecurringScreen(container: AppContainer, onBack: () -> Unit) {
     }
 
     confirming?.let { d -> ConfirmDueSheet(container, d, onClose = { confirming = null }) }
+    detail?.let { r -> RecurringDetails(container, r, onClose = { detail = null }, onEdit = { editing = r; detail = null }) }
     editing?.let { r -> RecurringFormSheet(container, r, onClose = { editing = null }, onSaved = { editing = null }) }
     if (adding) RecurringFormSheet(container, null, onClose = { adding = false }, onSaved = { adding = false })
+}
+
+@Composable
+private fun RecurringCard(r: Recurring, onClick: () -> Unit) {
+    val c = Spent.colors
+    val days = ChronoUnit.DAYS.between(LocalDate.now(), r.nextOccurrence.toLocalDate())
+    val (label, bg, fg) = when {
+        !r.isActive -> Triple("Paused", null, c.textSecondary)
+        days <= 3 -> Triple(if (days <= 0) "Today" else if (days == 1L) "Tomorrow" else "in $days days", c.warningSubtle, c.warning)
+        days <= 14 -> Triple(r.nextOccurrence.toLocalDate().fmtShort(), c.accentSubtle, c.accentHover)
+        else -> Triple(r.nextOccurrence.toLocalDate().fmtShort(), null, c.textSecondary)
+    }
+    Row(
+        Modifier.fillMaxWidth().alpha(if (r.isActive) 1f else 0.6f).clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        IconChip(r.category?.icon ?: "repeat", r.category?.color ?: "slate", size = 52.dp, flat = true)
+        Column(Modifier.weight(1f)) {
+            Text(r.title, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${frequencyLabel(r)} · ${r.account?.name.orEmpty()}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(formatMoney(if (r.type == "EXPENSE") -r.amount else r.amount, r.currency, signed = r.type == "INCOME"), color = if (r.type == "INCOME") c.income else c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text(label, color = fg, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, modifier = if (bg != null) Modifier.clip(CircleShape).background(bg).padding(horizontal = 10.dp, vertical = 2.dp) else Modifier)
+        }
+    }
+}
+
+@Composable
+private fun RecurringDetails(container: AppContainer, r: Recurring, onClose: () -> Unit, onEdit: () -> Unit) {
+    val c = Spent.colors
+    val scope = rememberCoroutineScope()
+    var confirm by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun run(name: String, vararg args: Any?) {
+        busy = true
+        scope.launch {
+            val problem = container.repo.act(name, *args)
+            busy = false
+            if (problem != null) error = problem else onClose()
+        }
+    }
+    val rows = buildList {
+        add("Frequency" to frequencyLabel(r))
+        add("Account" to r.account?.name.orEmpty())
+        add("Category" to (r.category?.name ?: "Uncategorized"))
+        add("Started" to r.startDate.toLocalDate().fmtLong())
+        r.endDate?.let { add("Ends" to it.toLocalDate().fmtLong()) }
+        add(if (r.isActive) "Next occurrence" to r.nextOccurrence.toLocalDate().fmtLong() else "Status" to "Paused")
+    }
+    SpentSheet(onDismiss = onClose) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text("Recurring details", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                IconChip(r.category?.icon ?: "repeat", r.category?.color ?: "slate", size = 52.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(r.title, color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(formatMoney(if (r.type == "EXPENSE") -r.amount else r.amount, r.currency, signed = r.type == "INCOME"), color = if (r.type == "INCOME") c.income else c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface2).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rows.forEach { (k, v) ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(k, color = c.textSecondary, fontSize = 14.sp)
+                        Text(v, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+            if (confirm != null) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (confirm == "delete") "Delete \"${r.title}\"? This cannot be undone." else "Pause \"${r.title}\"?", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SecondaryButton("Cancel", { confirm = null }, Modifier.weight(1f), enabled = !busy)
+                        if (confirm == "delete") SecondaryButton("Yes, delete", { run("deleteRecurringAction", r.id) }, Modifier.weight(1f), destructive = true, enabled = !busy)
+                        else PrimaryButton("Yes, pause", { run("setRecurringActiveAction", r.id, false) }, Modifier.weight(1f), loading = busy)
+                    }
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrimaryButton("Edit", onEdit, Modifier.fillMaxWidth(), icon = "pencil")
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (r.isActive) SecondaryButton("Pause", { confirm = "pause" }, Modifier.weight(1f), icon = "pause", enabled = !busy)
+                        else SecondaryButton("Resume", { run("setRecurringActiveAction", r.id, true) }, Modifier.weight(1f), icon = "play", enabled = !busy)
+                        SecondaryButton("Delete", { confirm = "delete" }, Modifier.weight(1f), icon = "trash-2", destructive = true, enabled = !busy)
+                    }
+                }
+            }
+            if (error != null) Text(error!!, color = c.expense, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+        }
+    }
 }
 
 @Composable

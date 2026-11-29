@@ -13,6 +13,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
+import app.spent.data.ACCOUNT_TYPES
+import app.spent.data.BANK_SUBTYPES
+import app.spent.data.LoanSummary
+import app.spent.data.LoansResponse
+import app.spent.data.toMajor
+import app.spent.data.toMinor
+import app.spent.ui.components.BackHeader
+import app.spent.ui.components.LucideIcon
+import app.spent.ui.components.StatTile
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +63,7 @@ import app.spent.ui.components.pressable
 import app.spent.ui.theme.Spent
 
 @Composable
-fun AccountsScreen(container: AppContainer, onOpenTransaction: (String) -> Unit) {
+fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () -> Unit, onOpenTransaction: (String) -> Unit) {
     val c = Spent.colors
     LaunchedEffect(Unit) { container.repo.accounts.start() }
     val state by container.repo.accounts.state.collectAsStateWithLifecycle()
@@ -53,16 +72,29 @@ fun AccountsScreen(container: AppContainer, onOpenTransaction: (String) -> Unit)
     var editing by remember { mutableStateOf<Account?>(null) }
     var adding by remember { mutableStateOf(false) }
     var showArchived by remember { mutableStateOf(false) }
+    var reordering by remember { mutableStateOf(false) }
+    var order by remember { mutableStateOf<List<Account>>(emptyList()) }
+    val scope = rememberCoroutineScope()
+    val boot by container.repo.bootstrap.state.collectAsStateWithLifecycle()
+    val reserves = boot.data?.goalReserves ?: emptyMap()
+    LaunchedEffect(Unit) { container.repo.loans.start() }
+    val loans by container.repo.loans.state.collectAsStateWithLifecycle()
 
     LazyColumn(
         Modifier.fillMaxSize().background(c.bg),
         contentPadding = PaddingValues(bottom = 160.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
         item(key = "head") {
-            Row(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { ScreenTitle("Accounts") }
-                SquareIconButton("plus", "Add an account", { adding = true }, filled = true)
+            BackHeader("Accounts", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (reordering) {
+                        PrimaryButton("Done", { reordering = false }, icon = "check")
+                    } else {
+                        if ((accounts?.count { !it.isArchived } ?: 0) > 1) SquareIconButton("arrow-up-down", "Reorder accounts", { reordering = true; order = emptyList() })
+                        SquareIconButton("plus", "Add an account", { adding = true }, filled = true)
+                    }
+                }
             }
         }
         if (accounts == null) {
@@ -79,25 +111,49 @@ fun AccountsScreen(container: AppContainer, onOpenTransaction: (String) -> Unit)
             val archived = accounts.filter { it.isArchived }
             val assets = active.filter { it.currency == currency && it.type != "CREDIT_CARD" }.sumOf { it.balance ?: it.startingBalance }
             val owed = active.filter { it.currency == currency && it.type == "CREDIT_CARD" }.sumOf { maxOf(0L, -(it.balance ?: it.startingBalance)) }
-            item(key = "net") {
-                Box(Modifier.padding(horizontal = 20.dp)) {
-                    HeroCard {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("Net worth", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                            Text(formatMoney(assets - owed, currency), color = c.heroText, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp, maxLines = 1)
-                            val pill = Color.White.copy(alpha = 0.2f)
-                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Pill("Assets ${formatMoney(assets, currency, 0)}", background = pill, content = c.heroText)
-                                Pill("Owed ${formatMoney(owed, currency, 0)}", background = pill, content = c.heroText)
-                            }
-                        }
+            if (!reordering) item(key = "net") {
+                Column(
+                    Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(24.dp),
+                ) {
+                    Text("Net worth", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                    Text(formatMoney(assets - owed, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        StatTile("Assets", formatMoney(assets, currency), Modifier.weight(1f))
+                        StatTile("Owed", formatMoney(owed, currency), Modifier.weight(1f))
+                    }
+                    if (active.any { it.currency != currency }) {
+                        Text("Other-currency accounts are not included above.", color = c.heroTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                     }
                 }
             }
+            if (reordering) {
+                if (order.isEmpty()) order = active
+                fun move(i: Int, d: Int) {
+                    order = order.toMutableList().also { l -> l.add(i + d, l.removeAt(i)) }
+                    scope.launch { container.repo.act("reorderAccountsAction", order.map { it.id }) }
+                }
+                itemsIndexed(order, key = { _, a -> "o-" + a.id }) { i, a ->
+                    AccountCard(a, reserves[a.id]?.reserved, onClick = {}, reorder = ReorderControls(
+                        up = if (i > 0) ({ move(i, -1) }) else null,
+                        down = if (i < order.size - 1) ({ move(i, 1) }) else null,
+                    ))
+                }
+                return@LazyColumn
+            }
             val groups = listOf("Cash & bank" to active.filter { it.type != "CREDIT_CARD" }, "Credit" to active.filter { it.type == "CREDIT_CARD" })
             groups.filter { it.second.isNotEmpty() }.forEach { (title, list) ->
-                item(key = "t-$title") { SectionLabel(title, Modifier.padding(horizontal = 24.dp).padding(top = 8.dp)) }
-                items(list, key = { it.id }) { a -> AccountCard(a, onClick = { selected = a }) }
+                item(key = "g-$title") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SectionLabel(title, Modifier.padding(horizontal = 24.dp))
+                        list.forEach { a -> AccountCard(a, reserves[a.id]?.reserved, onClick = { selected = a }) }
+                    }
+                }
+            }
+            item(key = "loans") {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SectionLabel("Loans", Modifier.padding(horizontal = 24.dp))
+                    LoansCard(loans.data, currency, onOpenLoans)
+                }
             }
             if (archived.isNotEmpty()) {
                 item(key = "archived-toggle") {
@@ -109,7 +165,7 @@ fun AccountsScreen(container: AppContainer, onOpenTransaction: (String) -> Unit)
                         modifier = Modifier.padding(horizontal = 12.dp).padding(top = 8.dp).pressable({ showArchived = !showArchived }, scaleTo = 0.95f).padding(12.dp),
                     )
                 }
-                if (showArchived) items(archived, key = { "a-" + it.id }) { a -> AccountCard(a, onClick = { selected = a }) }
+                if (showArchived) items(archived, key = { "a-" + it.id }) { a -> AccountCard(a, reserves[a.id]?.reserved, onClick = { selected = a }) }
             }
         }
     }
@@ -128,17 +184,97 @@ fun AccountsScreen(container: AppContainer, onOpenTransaction: (String) -> Unit)
     if (adding) AccountFormSheet(container, null, onClose = { adding = false }, onSaved = { adding = false })
 }
 
+class ReorderControls(val up: (() -> Unit)?, val down: (() -> Unit)?)
+
 @Composable
-private fun AccountCard(a: Account, onClick: () -> Unit) {
+private fun AccountCard(a: Account, held: Long?, onClick: () -> Unit, reorder: ReorderControls? = null) {
     val c = Spent.colors
-    SurfaceCard(Modifier.padding(horizontal = 20.dp), onClick = onClick) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            IconChip(a.icon, a.color, size = 52.dp)
-            Column(Modifier.weight(1f)) {
-                Text(a.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                Text(a.type.lowercase().replaceFirstChar { it.uppercase() }.replace('_', ' '), color = c.textSecondary, fontSize = 12.5.sp)
+    val typeLabel = ACCOUNT_TYPES.firstOrNull { it.value == a.type }?.label ?: a.type
+    val credit = a.type == "CREDIT_CARD"
+    val limit = a.creditLimit
+    val hasLimit = credit && limit != null
+    val bankLabel = if (a.type == "BANK") BANK_SUBTYPES.firstOrNull { it.value == a.bankSubtype }?.label else null
+    val subtitle = when {
+        hasLimit -> "$typeLabel · Limit ${formatMoney(limit!!, a.currency)}"
+        bankLabel != null -> "$bankLabel account"
+        else -> typeLabel
+    } + if (a.isArchived) " · Archived" else ""
+    val balance = a.balance ?: a.startingBalance
+    val pct = if (hasLimit && limit!! > 0) ((-balance).toDouble() / limit * 100).coerceIn(0.0, 100.0) else 0.0
+    SurfaceCard(Modifier.padding(horizontal = 20.dp).alpha(if (a.isArchived) 0.6f else 1f), onClick = if (reorder == null) onClick else null) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IconChip(a.icon, a.color, size = 52.dp, flat = true)
+                Column(Modifier.weight(1f)) {
+                    Text(a.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if ((held ?: 0) > 0) Text("${formatMoney(held!!, a.currency)} set aside for goals", color = c.accentHover, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (reorder != null) {
+                    Column {
+                        ReorderArrow("chevron-up", reorder.up)
+                        ReorderArrow("chevron-down", reorder.down)
+                    }
+                } else {
+                    Text(formatMoney(balance, a.currency), color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
             }
-            Text(formatMoney(a.balance ?: a.startingBalance, a.currency), color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            if (hasLimit && reorder == null) {
+                Column(Modifier.padding(top = 12.dp)) {
+                    ProgressBar((pct / 100).toFloat(), over = pct >= 90)
+                    Text("${pct.roundToInt()}% of ${formatMoney(limit!!, a.currency)} limit used", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReorderArrow(icon: String, onClick: (() -> Unit)?) {
+    val c = Spent.colors
+    Box(
+        Modifier.size(28.dp).clip(CircleShape).alpha(if (onClick == null) 0.3f else 1f).then(if (onClick != null) Modifier.pressable(onClick, scaleTo = 0.85f) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) { LucideIcon(icon, size = 16.dp, tint = c.textSecondary) }
+}
+
+/** The card that opens Loans: how many are open, and what you are owed and owe. */
+@Composable
+private fun LoansCard(data: LoansResponse?, currency: String, onOpen: () -> Unit) {
+    val c = Spent.colors
+    val loans = data?.loans ?: emptyList()
+    val rates = data?.rates ?: emptyMap()
+    val open = loans.filter { it.state.status == "OPEN" }
+    fun worth(l: LoanSummary): Long? = when {
+        l.currency == currency -> l.state.outstanding
+        rates[l.currency] != null -> toMinor(toMajor(l.state.outstanding, l.currency) * rates[l.currency]!!, currency)
+        else -> null
+    }
+    val owedToYou = open.filter { it.direction == "LENT" }.sumOf { worth(it) ?: 0 }
+    val youOwe = open.filter { it.direction == "BORROWED" }.sumOf { worth(it) ?: 0 }
+    SurfaceCard(Modifier.padding(horizontal = 20.dp), onClick = onOpen) {
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.accentSubtle), contentAlignment = Alignment.Center) { LucideIcon("handshake", size = 22.dp, tint = c.accentHover) }
+                Column(Modifier.weight(1f)) {
+                    Text("Loans", color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    if (loans.isNotEmpty()) Text("${open.size} open · ${loans.size - open.size} closed", color = c.textSecondary, fontSize = 12.sp)
+                }
+                LucideIcon("chevron-right", size = 18.dp, tint = c.textSecondary)
+            }
+            if (loans.isNotEmpty()) {
+                Box(Modifier.padding(top = 14.dp).fillMaxWidth().height(1.dp).background(c.divider))
+                Row(Modifier.padding(top = 14.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("You are owed", color = c.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(formatMoney(owedToYou, currency, 0), color = c.income, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("You owe", color = c.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(formatMoney(youOwe, currency, 0), color = c.expense, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+            }
         }
     }
 }

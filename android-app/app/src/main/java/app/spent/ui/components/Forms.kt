@@ -110,21 +110,21 @@ fun GroupCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 
 /** A tappable settings row: icon tile, label, optional value and a chevron. */
 @Composable
-fun NavRow(icon: String, label: String, onClick: () -> Unit, value: String? = null, destructive: Boolean = false) {
+fun NavRow(icon: String, label: String, onClick: () -> Unit, value: String? = null, destructive: Boolean = false, chevron: Boolean = true) {
     val c = Spent.colors
     Row(
-        Modifier.fillMaxWidth().pressable(onClick, scaleTo = 0.99f).padding(horizontal = 16.dp, vertical = 14.dp),
+        Modifier.fillMaxWidth().height(52.dp).pressable(onClick, scaleTo = 0.99f).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         LucideIcon(icon, size = 22.dp, tint = if (destructive) c.expense else c.accent)
         Text(label, color = if (destructive) c.expense else c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
         if (value != null) Text(value, color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-        LucideIcon("chevron-right", size = 19.dp, tint = c.textSecondary)
+        if (chevron) LucideIcon("chevron-right", size = 19.dp, tint = c.textSecondary)
     }
 }
 
 @Composable
-fun RowDivider() {
-    Box(Modifier.fillMaxWidth().padding(start = 52.dp).height(1.dp).background(Spent.colors.divider))
+fun RowDivider(inset: androidx.compose.ui.unit.Dp = 0.dp) {
+    Box(Modifier.fillMaxWidth().padding(start = inset).height(1.dp).background(Spent.colors.divider))
 }

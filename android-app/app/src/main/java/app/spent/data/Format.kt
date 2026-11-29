@@ -97,3 +97,10 @@ private fun indianMoney(minorAbs: Long, decimals: Int): String {
     val grouped = if (digits.length <= 3) digits else digits.dropLast(3).reversed().chunked(2).joinToString(",").reversed() + "," + digits.takeLast(3)
     return if (decimals > 0) "\u20B9$grouped.${fraction.toString().padStart(decimals, '0')}" else "\u20B9$grouped"
 }
+
+
+/** For dates the server builds as local midnight (holidays, due dates in the calendar): the day on this phone's clock. */
+fun String.toDeviceDate(): LocalDate = toInstantOrNull()?.atZone(java.time.ZoneId.systemDefault())?.toLocalDate() ?: LocalDate.now()
+
+/** "Mar 2027". */
+fun LocalDate.fmtMonthShortYear(): String = format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", Locale.ENGLISH))

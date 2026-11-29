@@ -87,8 +87,20 @@ class Repository(
 
     suspend fun transactionsPage(args: JsonObject): TransactionPage = q("transactions", TransactionPage.serializer(), args)
 
+    suspend fun budgetsFor(month: String): List<Budget> = q("budgets", ListSerializer(Budget.serializer()), buildJsonObject { put("month", month) })
+
+    suspend fun budgetTransactions(id: String, periodStart: String, periodEnd: String, currency: String): List<BudgetTx> =
+        q("budgetTransactions", ListSerializer(BudgetTx.serializer()), buildJsonObject {
+            put("id", id)
+            put("periodStart", periodStart)
+            put("periodEnd", periodEnd)
+            put("currency", currency)
+        })
+
     /** Balance after each transaction, keyed "transactionId:accountId". */
     suspend fun runningBalances(): Map<String, Long> = q("runningBalances", MapSerializer(String.serializer(), Long.serializer()))
+
+    suspend fun calendarAgenda(): List<CalendarItem> = q("calendarAgenda", ListSerializer(CalendarItem.serializer()))
 
     suspend fun calendarMonth(month: String): CalendarMonth = q("calendarMonth", CalendarMonth.serializer(), buildJsonObject { put("month", month) })
 

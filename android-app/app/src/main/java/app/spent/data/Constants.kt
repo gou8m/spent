@@ -36,3 +36,10 @@ val BUDGET_ICONS = listOf("piggy-bank", "shopping-cart", "utensils", "car", "hou
 val PERIODS = listOf("WEEKLY" to "Weekly", "MONTHLY" to "Monthly", "YEARLY" to "Yearly", "CUSTOM" to "Custom")
 val FREQUENCIES = listOf("DAILY" to "Daily", "WEEKLY" to "Weekly", "MONTHLY" to "Monthly", "YEARLY" to "Yearly")
 val DAY_RULES = listOf("DAY" to "Same day each month", "MONTH_END" to "Last day of the month", "LAST_WORKING_DAY" to "Last working day")
+
+val BANK_SUBTYPES = listOf(
+    "SAVINGS" to "Savings",
+    "CURRENT" to "Current",
+).map { SelectOption(it.first, it.second) }
+
+data class SelectOption(val value: String, val label: String)

@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -100,14 +101,14 @@ fun PillField(
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = Spent.colors
     Row(
-        modifier.fillMaxWidth().height(52.dp).background(c.surface2, RoundedCornerShape(18.dp)).padding(4.dp),
+        modifier.fillMaxWidth().height(50.dp).background(c.surface2, RoundedCornerShape(18.dp)).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { (value, label) ->
             val on = value == selected
             val bg = androidx.compose.animation.animateColorAsState(if (on) c.accent else Color.Transparent, label = "seg").value
             Box(
-                Modifier.weight(1f).fillMaxWidth().height(44.dp).background(bg, RoundedCornerShape(14.dp)).pressable({ onSelect(value) }, scaleTo = 0.97f),
+                Modifier.weight(1f).fillMaxWidth().height(42.dp).then(if (on) Modifier.shadow(6.dp, RoundedCornerShape(14.dp), ambientColor = c.accent.copy(alpha = 0.25f), spotColor = c.accent.copy(alpha = 0.25f)) else Modifier).background(bg, RoundedCornerShape(14.dp)).pressable({ onSelect(value) }, scaleTo = 0.97f),
                 contentAlignment = Alignment.Center,
             ) { Text(label, color = if (on) c.textOnAccent else c.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
         }

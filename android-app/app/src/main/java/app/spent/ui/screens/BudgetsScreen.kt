@@ -11,6 +11,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
+import app.spent.core.ApiException
+import app.spent.data.BudgetTx
+import app.spent.data.fmtShort
+import app.spent.ui.components.LucideIcon
+import app.spent.ui.components.SpentSheet
+import app.spent.ui.components.pressable
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,66 +82,337 @@ import app.spent.ui.theme.Spent
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-@Composable
-fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
-    val c = Spent.colors
-    LaunchedEffect(Unit) { container.repo.budgets.start() }
-    val state by container.repo.budgets.state.collectAsStateWithLifecycle()
-    val budgets = state.data
-    var editing by remember { mutableStateOf<Budget?>(null) }
-    var adding by remember { mutableStateOf(false) }
-    var showArchived by remember { mutableStateOf(false) }
+private val MONTHS_LONG = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
 
-    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { StackHeader("Budgets", onBack) { SquareIconButton("plus", "New budget", { adding = true }, filled = true) } }
-        if (budgets == null) {
-            items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(120.dp)) }
-        } else {
-            val active = budgets.filter { !it.isArchived }
-            val archived = budgets.filter { it.isArchived }
-            if (active.isEmpty()) {
-                item {
-                    EmptyState("piggy-bank", "No budgets yet", "Set a limit for a category and see what is left, day by day.") {
-                        PrimaryButton("New budget", { adding = true }, Modifier.padding(horizontal = 20.dp), icon = "plus")
+/** "November v": opens a grid of the twelve months, with the year (and its arrows) on top. */
+@Composable
+fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
+    val c = Spent.colors
+    var open by remember { mutableStateOf(false) }
+    var year by remember(open) { mutableStateOf(month.year) }
+    Box {
+        Row(
+            Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2).pressable({ open = true }, scaleTo = 0.96f).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(MONTHS_LONG[month.monthValue - 1], color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            LucideIcon("chevron-down", size = 16.dp, tint = c.textPrimary)
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.surface, shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.width(240.dp).padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(14.dp)).pressable({ year -= 1 }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("chevron-left", size = 16.dp, tint = c.textSecondary) }
+                    Text(year.toString(), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(14.dp)).pressable({ year += 1 }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("chevron-right", size = 16.dp, tint = c.textSecondary) }
+                }
+                for (row in 0 until 4) {
+                    Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        for (col in 0 until 3) {
+                            val i = row * 3 + col
+                            val on = year == month.year && i == month.monthValue - 1
+                            Box(
+                                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.accent else c.surface2).pressable({ onChange(YearMonth.of(year, i + 1)); open = false }, scaleTo = 0.94f),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(MONTHS_LONG[i].take(3), color = if (on) c.textOnAccent else c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                        }
                     }
                 }
             }
-            items(active, key = { it.id }) { b -> BudgetCard(b, container.userCurrency()) { editing = b } }
-            if (archived.isNotEmpty()) {
-                item {
-                    SecondaryButton(if (showArchived) "Hide archived" else "Show archived (${archived.size})", { showArchived = !showArchived }, Modifier.padding(horizontal = 20.dp))
+        }
+    }
+}
+
+@Composable
+fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
+    val c = Spent.colors
+    val scope = rememberCoroutineScope()
+    val currency = container.userCurrency()
+    var month by remember { mutableStateOf(YearMonth.now()) }
+    var reload by remember { mutableStateOf(0) }
+    var budgets by remember { mutableStateOf<List<Budget>?>(null) }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<Budget?>(null) }
+    var adding by remember { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<String?>(null) }
+    var showArchived by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(month, reload) {
+        try {
+            budgets = container.repo.budgetsFor(month.toString())
+        } catch (e: ApiException) {
+            if (budgets == null) budgets = emptyList()
+            message = e.message
+        }
+    }
+    val all = budgets
+    val active = all?.filter { !it.isArchived } ?: emptyList()
+    val archived = all?.filter { it.isArchived } ?: emptyList()
+    val selected = all?.firstOrNull { it.id == selectedId }
+
+    if (selected != null) {
+        BudgetDetail(
+            container, selected, currency,
+            onBack = { selectedId = null },
+            onEdit = { editing = selected },
+            onArchive = { scope.launch { val p = container.repo.act("archiveBudgetAction", selected.id); if (p == null) { selectedId = null; reload++ } else message = p } },
+            onDelete = { deleting = selected.id },
+        )
+    } else {
+        val totalLimit = active.sumOf { it.amount }
+        val totalSpent = active.sumOf { it.spent }
+        val left = totalLimit - totalSpent
+        val used = if (totalLimit == 0L) 0f else minOf(1f, totalSpent.toFloat() / totalLimit)
+        val isCurrent = month == YearMonth.now()
+        val daysLeft = if (isCurrent) ChronoUnit.DAYS.between(LocalDate.now(), month.atEndOfMonth()).toInt() else null
+        LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
+            item(key = "head") {
+                Row(Modifier.statusBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Budgets", color = c.accentHover, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, modifier = Modifier.weight(1f))
+                    MonthSelector(month) { month = it }
                 }
-                if (showArchived) items(archived, key = { "a" + it.id }) { b -> BudgetCard(b, container.userCurrency()) { editing = b } }
+            }
+            if (all == null) {
+                items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(120.dp)) }
+            } else {
+                if (active.isNotEmpty()) item(key = "hero") {
+                    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(24.dp)) {
+                        Text("Left to spend", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Text(formatMoney(left, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                        HeroBar(used, Modifier.padding(top = 14.dp))
+                        Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("${formatMoney(totalSpent, currency)} spent of ${formatMoney(totalLimit, currency)}", color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            if (daysLeft != null) Text("$daysLeft days left", color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        if (daysLeft != null) {
+                            Text(
+                                if (left > 0) "${formatMoney(left / (daysLeft + 1), currency)} a day for the ${if (daysLeft == 0) "last day" else "next ${daysLeft + 1} days"}" else "Nothing left to spend this month",
+                                color = c.heroText, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 12.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                            )
+                        }
+                    }
+                }
+                item(key = "cats") {
+                    Row(Modifier.padding(horizontal = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("Categories", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Row(
+                            Modifier.height(36.dp).clip(CircleShape).background(c.accentSubtle).pressable({ adding = true }, scaleTo = 0.95f).padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            LucideIcon("plus", size = 14.dp, tint = c.accentHover, strokeWidth = 2.5f)
+                            Text("New budget", color = c.accentHover, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+                if (active.isEmpty()) {
+                    item(key = "empty") {
+                        EmptyState("calculator", "Plan your month", "Set a limit and see what is left.") {
+                            PrimaryButton("Create a budget", { adding = true }, Modifier.padding(horizontal = 20.dp))
+                        }
+                    }
+                } else {
+                    item(key = "list") {
+                        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            active.forEach { b -> BudgetCard(b, currency) { selectedId = b.id } }
+                        }
+                    }
+                }
+                if (archived.isNotEmpty()) {
+                    item(key = "archived") {
+                        Column(Modifier.padding(horizontal = 20.dp).animateContentSize()) {
+                            Row(Modifier.fillMaxWidth().pressable({ showArchived = !showArchived }, scaleTo = 0.99f).padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("ARCHIVED (${archived.size})", color = c.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp)
+                                LucideIcon(if (showArchived) "chevron-up" else "chevron-down", size = 18.dp, tint = c.textSecondary)
+                            }
+                            if (showArchived) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                archived.forEach { b ->
+                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        IconChip(b.icon, b.color, size = 40.dp, flat = true)
+                                        Text(b.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Row(Modifier.height(36.dp).clip(CircleShape).background(c.surface).pressable({ scope.launch { val p = container.repo.act("restoreBudgetAction", b.id); if (p == null) reload++ else message = p } }, scaleTo = 0.95f).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            LucideIcon("archive-restore", size = 14.dp, tint = c.accentHover, strokeWidth = 2.25f)
+                                            Text("Restore", color = c.accentHover, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        Box(Modifier.size(36.dp).clip(CircleShape).pressable({ deleting = b.id }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("trash-2", size = 16.dp, tint = c.textSecondary) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if (message != null) item(key = "msg") { Text(message!!, color = c.expense, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 24.dp)) }
             }
         }
     }
-    editing?.let { b -> BudgetFormSheet(container, b, onClose = { editing = null }, onSaved = { editing = null }) }
-    if (adding) BudgetFormSheet(container, null, onClose = { adding = false }, onSaved = { adding = false })
+
+    editing?.let { b -> BudgetFormSheet(container, b, onClose = { editing = null }, onSaved = { editing = null; reload++ }) }
+    if (adding) BudgetFormSheet(container, null, onClose = { adding = false }, onSaved = { adding = false; reload++ })
+    deleting?.let { id ->
+        SpentSheet(onDismiss = { deleting = null }) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text("Delete this budget?", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Your transactions are not affected.", color = c.textSecondary, fontSize = 14.sp)
+                SecondaryButton("Delete", { scope.launch { val p = container.repo.act("deleteBudgetAction", id); deleting = null; if (p == null) { selectedId = null; reload++ } else message = p } }, Modifier.fillMaxWidth(), destructive = true)
+                SecondaryButton("Cancel", { deleting = null }, Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+/** The thick track on the green cards: a pale track with a lighter-green fill. */
+@Composable
+private fun HeroBar(fraction: Float, modifier: Modifier = Modifier, over: Boolean = false) {
+    val c = Spent.colors
+    val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), label = "heroBar")
+    Box(modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(if (over) c.surface else Color.White.copy(alpha = 0.6f))) {
+        Box(Modifier.fillMaxWidth(shown).height(12.dp).clip(CircleShape).background(if (over) c.expense else Color(0xFF2E8B4D)))
+    }
 }
 
 @Composable
 private fun BudgetCard(b: Budget, currency: String, onClick: () -> Unit) {
     val c = Spent.colors
-    val over = b.remaining < 0
-    SurfaceCard(Modifier.padding(horizontal = 20.dp), onClick = onClick) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val over = b.spent > b.amount
+    val near = !over && b.percentUsed >= 80
+    SurfaceCard(Modifier.fillMaxWidth(), onClick = onClick, color = if (over) c.expenseSubtle else c.surface2) {
+        Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconChip(b.icon, b.color, size = 44.dp)
-                Column(Modifier.weight(1f)) {
-                    Text(b.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                    if (b.periodStart.isNotEmpty()) Text("${b.periodStart.dateShort()} to ${b.periodEnd.dateShort()}", color = c.textSecondary, fontSize = 12.5.sp)
-                }
-                Text(if (over) "Over" else "${b.percentUsed.toInt()}%", color = if (over) c.expense else c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-            }
-            ProgressBar((b.percentUsed / 100.0).toFloat(), over = over)
-            Row {
-                Text("${formatMoney(b.spent, currency)} of ${formatMoney(b.amount, currency)}", color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                IconChip(b.icon, b.color, size = 40.dp, flat = true)
+                Text(b.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(
-                    if (over) "${formatMoney(-b.remaining, currency)} over" else "${formatMoney(b.remaining, currency)} left",
-                    color = if (over) c.expense else c.textPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
+                    buildAnnotatedString {
+                        append(formatMoney(b.spent, currency) + " ")
+                        withStyle(SpanStyle(color = if (over) c.expense else c.textSecondary, fontWeight = FontWeight.Medium)) { append("/ " + formatMoney(b.amount, currency)) }
+                    },
+                    color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 )
+            }
+            ProgressBar((b.percentUsed / 100.0).toFloat(), Modifier.padding(top = 12.dp), over = over, warn = near)
+            Text(
+                if (over) "${formatMoney(b.spent - b.amount, currency)} over budget" else "${formatMoney(b.remaining, currency)} left",
+                color = if (over) c.expense else c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = if (over) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp),
+            )
+            if (b.hasExcludedCurrency) Text("Other-currency spending not included.", color = c.textSecondary, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun BudgetDetail(container: AppContainer, b: Budget, currency: String, onBack: () -> Unit, onEdit: () -> Unit, onArchive: () -> Unit, onDelete: () -> Unit) {
+    val c = Spent.colors
+    var txs by remember(b.id, b.periodStart) { mutableStateOf<List<BudgetTx>?>(null) }
+    var menu by remember { mutableStateOf(false) }
+    LaunchedEffect(b.id, b.periodStart, b.periodEnd) {
+        txs = try { container.repo.budgetTransactions(b.id, b.periodStart, b.periodEnd, currency) } catch (e: ApiException) { emptyList() }
+    }
+    val over = b.spent > b.amount
+    val start = b.periodStart.toLocalDate()
+    val end = b.periodEnd.toLocalDate()
+    val weekStart = start.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))
+    val weekCount = (ChronoUnit.WEEKS.between(weekStart, end.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY))) + 1).toInt()
+    val weeks = (0 until weekCount).map { i ->
+        val ws = weekStart.plusWeeks(i.toLong())
+        "Wk ${i + 1}" to (txs ?: emptyList()).filter { val d = it.date.toLocalDate(); !d.isBefore(ws) && d.isBefore(ws.plusWeeks(1)) }.sumOf { it.amount }
+    }
+    val maxWeek = maxOf(1L, weeks.maxOfOrNull { it.second } ?: 1L)
+    val today = LocalDate.now()
+    val daysElapsed = maxOf(1L, ChronoUnit.DAYS.between(start, today) + 1)
+    val dailyAverage = b.spent / daysElapsed
+    val length = ChronoUnit.DAYS.between(start, end) + 1
+    val daysRemaining = ChronoUnit.DAYS.between(today, end) + 1
+    val inPeriod = !today.isBefore(start) && daysRemaining >= 1
+    val leftPerDay = if (inPeriod) maxOf(0L, b.remaining) / daysRemaining else null
+
+    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        item(key = "head") {
+            Column(Modifier.statusBarsPadding().padding(top = 20.dp)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SquareIconButton("chevron-left", "Back", onBack)
+                    Text(b.name, color = c.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    SquareIconButton("pencil", "Edit budget", onEdit)
+                    Box {
+                        SquareIconButton("ellipsis", "More options", { menu = true })
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.surface) {
+                            DropdownMenuItem(text = { Text("Delete budget", color = c.expense, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("trash-2", size = 16.dp, tint = c.expense) }, onClick = { menu = false; onDelete() })
+                        }
+                    }
+                }
+                Text("${MONTHS_LONG[start.monthValue - 1]} · ${b.period.lowercase().replaceFirstChar { it.uppercase() }} budget", color = c.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 20.dp).padding(top = 8.dp))
+            }
+        }
+        item(key = "hero") {
+            Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).then(if (over) Modifier.background(c.expenseSubtle) else Modifier.background(c.heroBrush)).padding(24.dp)) {
+                Text(if (over) "Over budget by" else "Left to spend", color = if (over) c.expense else c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(formatMoney(if (over) b.spent - b.amount else b.remaining, currency), color = if (over) c.expense else c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                HeroBar(minOf(100.0, b.percentUsed).toFloat() / 100f, Modifier.padding(top = 14.dp), over)
+                Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("${formatMoney(b.spent, currency)} spent", color = if (over) c.expense else c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${formatMoney(b.amount, currency)} limit · ${b.rawPercentUsed.roundToInt()}%", color = if (over) c.expense else c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+        item(key = "stats") {
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("Daily average", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(formatMoney(dailyAverage, currency), color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                    }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("Period length", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("$length days", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+                if (leftPerDay != null) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.accentSubtle).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("Left to spend per day", color = c.accentHover, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (b.remaining > 0) "${formatMoney(leftPerDay, currency)} for ${if (daysRemaining == 1L) "today" else "the next $daysRemaining days"}" else "Nothing left in this budget",
+                            color = c.accentHover, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp),
+                        )
+                    }
+                }
+            }
+        }
+        item(key = "weeks") {
+            Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(18.dp)) {
+                Text("Spending by week", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
+                    weeks.forEach { (label, total) ->
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Box(Modifier.fillMaxWidth().height(maxOf(4f, total.toFloat() / maxWeek * 72f).dp).clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 4.dp, bottomEnd = 4.dp)).background(if (total > b.amount / weeks.size) c.expense else c.info))
+                            Text(label, color = c.textSecondary, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "in") {
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("In this budget", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                when {
+                    txs == null -> Text("Loading…", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
+                    txs!!.isEmpty() -> Text("No spending in this budget yet.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
+                    else -> txs!!.forEach { tx ->
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            IconChip(tx.category?.icon ?: "circle", tx.category?.color ?: "slate", size = 44.dp, flat = true)
+                            Column(Modifier.weight(1f)) {
+                                Text(tx.title, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(tx.date.toLocalDate().fmtShort(), color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+                            }
+                            Text(formatMoney(-tx.amount, currency), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "actions") {
+            Row(Modifier.padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton(if (over) "Raise limit" else "Edit budget", onEdit, Modifier.weight(1f))
+                SecondaryButton("Archive", onArchive, Modifier.weight(1f))
             }
         }
     }

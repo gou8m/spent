@@ -193,7 +193,7 @@ fun ToggleRow(title: String, caption: String?, checked: Boolean, onChange: (Bool
 @Composable
 fun SpentSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean = true) {
     val c = Spent.colors
-    val track by animateColorAsState(if (checked) c.accent else c.surface3, label = "track")
+    val track by animateColorAsState(if (checked) c.accent else c.borderStrong, label = "track")
     val offset by animateDpAsState(if (checked) 20.dp else 0.dp, spring(0.7f, 600f), label = "thumb")
     Box(
         Modifier
@@ -204,6 +204,6 @@ fun SpentSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean 
             .padding(3.dp),
     ) {
         // offset, not padding: the spring can overshoot a little below zero, and padding may not be negative.
-        Box(Modifier.offset(x = offset).size(24.dp).background(if (checked) c.textOnAccent else c.textSecondary, CircleShape))
+        Box(Modifier.offset(x = offset).size(24.dp).background(Color.White, CircleShape))
     }
 }
