@@ -218,13 +218,18 @@ fun SpentSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean 
 fun HeroAmountField(raw: String, onChange: (String) -> Unit, currency: String, footer: String? = null, error: String? = null) {
     val c = Spent.colors
     val shown = displayAmount(raw, currency)
+    // The website's sizes: 3.5rem up to 9 characters, then 3xl, then 2xl.
     val size = when {
-        shown.length > 12 -> 28.sp
-        shown.length > 9 -> 34.sp
-        shown.length > 6 -> 42.sp
-        else -> 48.sp
+        shown.length > 12 -> 24.sp
+        shown.length > 9 -> 30.sp
+        else -> 56.sp
     }
-    val style = TextStyle(color = c.heroText, fontSize = size, fontFamily = PlusJakarta, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+    val lineH = when {
+        shown.length > 12 -> 32.sp
+        shown.length > 9 -> 36.sp
+        else -> 84.sp
+    }
+    val style = TextStyle(color = c.heroText, fontSize = size, fontFamily = PlusJakarta, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, lineHeight = lineH, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(horizontal = 24.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

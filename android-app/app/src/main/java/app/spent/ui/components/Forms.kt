@@ -113,7 +113,7 @@ fun GroupCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 fun NavRow(icon: String, label: String, onClick: () -> Unit, value: String? = null, destructive: Boolean = false, chevron: Boolean = true) {
     val c = Spent.colors
     Row(
-        Modifier.fillMaxWidth().height(52.dp).pressable(onClick, scaleTo = 0.99f).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(51.dp).pressable(onClick, scaleTo = 0.99f).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

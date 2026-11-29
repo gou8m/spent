@@ -1065,7 +1065,7 @@ fun TransactionFormSheet(
     val top = Modifier.padding(top = 16.dp)
     SpentSheet(onDismiss = onClose) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isEdit) "Edit transaction" else "New transaction", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2).pressable(onClose, scaleTo = 0.92f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 20.dp, tint = c.textPrimary) }
             }
@@ -1086,7 +1086,7 @@ fun TransactionFormSheet(
                             onHorizontalDrag = { _, delta -> dx += delta },
                         )
                     }
-                    .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 16.dp),
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 16.dp),
             ) {
                 Segmented(TYPES, type, { changeType(it) })
                 Box(top) {
@@ -1327,7 +1327,7 @@ fun TransactionDetailSheet(
     }
 
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val t = tx
             if (t == null) {
                 if (failed) Text("Could not load this transaction.", color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp))

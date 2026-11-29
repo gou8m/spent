@@ -85,7 +85,7 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
     LazyColumn(
         Modifier.fillMaxSize().background(c.bg),
         contentPadding = PaddingValues(bottom = 160.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item(key = "head") {
             BackHeader("Accounts", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) {
@@ -145,14 +145,14 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
             val groups = listOf("Cash & bank" to active.filter { it.type != "CREDIT_CARD" }, "Credit" to active.filter { it.type == "CREDIT_CARD" })
             groups.filter { it.second.isNotEmpty() }.forEach { (title, list) ->
                 item(key = "g-$title") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionLabel(title, Modifier.padding(horizontal = 24.dp))
                         list.forEachIndexed { i, a -> AccountCard(a, reserves[a.id]?.reserved, onClick = { selected = a }, index = i) }
                     }
                 }
             }
             item(key = "loans") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionLabel("Loans", Modifier.padding(horizontal = 24.dp))
                     LoansCard(loans.data, currency, onOpenLoans)
                 }

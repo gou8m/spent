@@ -318,7 +318,7 @@ private fun TimelineScreen(container: AppContainer, refreshKey: Int, onBack: () 
             }
             else -> grouped.forEach { (date, list) ->
                 item(key = "h$date") {
-                    DayHeading(dayHeading(date), dayNet(list), Modifier.padding(top = 6.dp))
+                    DayHeading(dayHeading(date), dayNet(list), Modifier.padding(top = 10.dp))
                 }
                 // A running index across days, so only the first screenful animates and scrolling back never replays it.
                 val base = grouped.takeWhile { it.first != date }.sumOf { it.second.size }

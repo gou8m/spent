@@ -252,6 +252,7 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                     enabled = ready,
                                     large = true,
                                     corner = 20.dp,
+                                    bold = true,
                                 )
                             }
                             if ((m == AuthMode.SIGN_IN || m == AuthMode.SIGN_UP) && GoogleSignIn.available) {

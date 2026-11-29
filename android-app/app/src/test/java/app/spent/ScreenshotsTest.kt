@@ -64,7 +64,7 @@ class ScreenshotsTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun container() = AppContainer(ApplicationProvider.getApplicationContext<Application>(), FakeApi())
+    private fun container() = AppContainer(ApplicationProvider.getApplicationContext<Application>(), FakeApi()).also { it.prefs.notificationsAsked = true }
 
     private fun settle(frames: Int = 40) {
         rule.mainClock.autoAdvance = false

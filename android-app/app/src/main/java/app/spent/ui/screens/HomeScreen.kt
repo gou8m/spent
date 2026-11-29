@@ -363,8 +363,8 @@ fun BarChart(trend: List<TrendMonth>, currency: String, modifier: Modifier = Mod
     val top = step * 4
     Canvas(modifier.fillMaxWidth().height(height)) {
         val leftPad = 52.dp.toPx()
-        val topPad = 4.dp.toPx()
-        val bottomPad = 24.dp.toPx()
+        val topPad = 7.5.dp.toPx()
+        val bottomPad = 30.5.dp.toPx()
         val chartH = size.height - bottomPad - topPad
         val chartW = size.width - leftPad
         for (i in 0..4) {

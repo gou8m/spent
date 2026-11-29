@@ -121,7 +121,7 @@ fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
 
 @Composable
 /** The website's primary button: md is 52dp with 18dp corners; [large] is the sheet and form size, 60dp with 22dp corners. */
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, loading: Boolean = false, enabled: Boolean = true, icon: String? = null, large: Boolean = false, corner: Dp? = null) {
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, loading: Boolean = false, enabled: Boolean = true, icon: String? = null, large: Boolean = false, corner: Dp? = null, bold: Boolean = !large) {
     val c = Spent.colors
     val shape = RoundedCornerShape(corner ?: if (large) 22.dp else 18.dp)
     Box(
@@ -139,7 +139,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (icon != null) LucideIcon(icon, size = 18.dp, tint = c.textOnAccent, strokeWidth = 2.5f)
-                Text(text, color = c.textOnAccent, fontSize = if (large) 17.sp else 15.sp, fontWeight = FontWeight.Bold)
+                Text(text, color = c.textOnAccent, fontSize = if (large) (if (bold) 17.sp else 16.sp) else 15.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
             }
         }
     }

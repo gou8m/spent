@@ -109,7 +109,7 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier, action: String? 
 @Composable
 fun DayHeading(text: String, total: String? = null, modifier: Modifier = Modifier) {
     val c = Spent.colors
-    Row(modifier.fillMaxWidth().padding(horizontal = 24.dp).height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 24.dp).height(20.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(text, color = c.textSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, modifier = Modifier.weight(1f))
         if (total != null) Text(total, color = c.textSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
     }
