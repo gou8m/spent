@@ -96,6 +96,10 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
     suspend fun action(name: String, vararg args: JsonElement): JsonElement =
         AppJson.parseToJsonElement(authed("/api/v1/action/$name", buildJsonObject { put("args", JsonArray(args.toList())) }.toString()))
 
+    /** A write that may be retried later: the server remembers the key, so doing it twice has the effect of once. */
+    suspend fun actionKeyed(name: String, key: String, vararg args: JsonElement): JsonElement =
+        AppJson.parseToJsonElement(authed("/api/v1/action/$name", buildJsonObject { put("args", JsonArray(args.toList())) }.toString(), key))
+
     /** A file such as the PDF statement. */
     suspend fun download(pathWithQuery: String): ByteArray {
         ensureAccess()
@@ -113,8 +117,9 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
 
     // ---- internals
 
-    private fun authedRequest(path: String, jsonBody: String?): Request {
+    private fun authedRequest(path: String, jsonBody: String?, idempotencyKey: String? = null): Request {
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer ${accessToken.orEmpty()}")
+        if (idempotencyKey != null) builder.header("Idempotency-Key", idempotencyKey)
         return if (jsonBody != null) builder.post(jsonBody.toRequestBody(JSON)).build() else builder.get().build()
     }
 
@@ -142,13 +147,13 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
         }
     }
 
-    private suspend fun authed(path: String, jsonBody: String): String {
+    private suspend fun authed(path: String, jsonBody: String, idempotencyKey: String? = null): String {
         ensureAccess()
-        var response = http.newCall(authedRequest(path, jsonBody)).await()
+        var response = http.newCall(authedRequest(path, jsonBody, idempotencyKey)).await()
         if (response.code == 401) {
             response.close()
             refreshAccess()
-            response = http.newCall(authedRequest(path, jsonBody)).await()
+            response = http.newCall(authedRequest(path, jsonBody, idempotencyKey)).await()
         }
         response.use {
             val text = it.body?.string().orEmpty()

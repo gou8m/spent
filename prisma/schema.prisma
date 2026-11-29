@@ -58,6 +58,7 @@ model User {
   parties                 Party[]
   splitGroups             SplitGroup[]
   apiSessions             ApiSession[]
+  apiRequests             ApiRequest[]
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
   emailChangeTokens       EmailChangeToken[]
@@ -76,6 +77,19 @@ model ApiSession {
   expiresAt  DateTime
 
   @@index([userId])
+}
+
+// The answer to an app request that carried an Idempotency-Key, so a retry after a lost response
+// (the phone was offline when it heard back) returns the same answer instead of doing the work twice.
+model ApiRequest {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  key       String
+  response  Json
+  createdAt DateTime @default(now())
+
+  @@id([userId, key])
+  @@index([createdAt])
 }
 
 model EmailVerificationToken {

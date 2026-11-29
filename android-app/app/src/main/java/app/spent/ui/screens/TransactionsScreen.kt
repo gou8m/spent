@@ -43,6 +43,7 @@ import app.spent.ui.components.PillField
 import app.spent.ui.components.ScreenTitle
 import app.spent.ui.components.SelectChip
 import app.spent.ui.components.Skeleton
+import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.TransactionRow
 import app.spent.ui.components.dayHeading
 import app.spent.ui.theme.Spent
@@ -154,6 +155,7 @@ fun TransactionsScreen(container: AppContainer, refreshKey: Int, onOpenTransacti
         item(key = "head") {
             Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 ScreenTitle("Transactions")
+                PendingBanner(container)
                 PillField(null, ui.search, vm::setSearch, placeholder = "Search merchants, notes, amounts, dates", imeAction = androidx.compose.ui.text.input.ImeAction.Search)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf<Pair<String?, String>>(null to "All", "EXPENSE" to "Expenses", "INCOME" to "Income", "TRANSFER" to "Transfers").forEach { (value, label) ->
@@ -187,4 +189,25 @@ private fun LoadMoreWhenNearEnd(state: LazyListState, enabled: Boolean, onLoad: 
         }
     }
     LaunchedEffect(nearEnd, enabled) { if (nearEnd && enabled) onLoad() }
+}
+
+/** Transactions saved while offline: how many are waiting, and any the server turned down. */
+@Composable
+private fun PendingBanner(container: AppContainer) {
+    val c = Spent.colors
+    val pending by container.repo.pending.collectAsStateWithLifecycle()
+    if (pending.isEmpty()) return
+    androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+        val waiting = pending.count { it.error == null }
+        if (waiting > 0) {
+            SurfaceCard(color = c.warningSubtle) {
+                Text("$waiting waiting to send. They go as soon as you are online.", color = c.warning, fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+        }
+        pending.filter { it.error != null }.forEach { item ->
+            SurfaceCard(color = c.expenseSubtle, onClick = { container.repo.discardPending(item.key) }) {
+                Text("Could not send one: ${item.error}. Tap to remove it.", color = c.expense, fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            }
+        }
+    }
 }

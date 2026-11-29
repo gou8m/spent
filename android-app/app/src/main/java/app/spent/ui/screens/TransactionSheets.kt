@@ -74,6 +74,7 @@ fun TransactionFormSheet(
     val isEdit = editing != null && !asNew
     val c = Spent.colors
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { container.repo.bootstrap.start() }
     val boot by container.repo.bootstrap.state.collectAsStateWithLifecycle()
     val data = boot.data
@@ -154,9 +155,21 @@ fun TransactionFormSheet(
         }
         saving = true
         scope.launch {
-            val problem = if (isEdit) container.repo.act("updateTransactionAction", editing!!.id, payload) else container.repo.act("createTransactionAction", payload)
-            saving = false
-            if (problem != null) error = problem else onSaved()
+            if (isEdit) {
+                val problem = container.repo.act("updateTransactionAction", editing!!.id, payload)
+                saving = false
+                if (problem != null) error = problem else onSaved()
+            } else {
+                when (val result = container.repo.createTransaction(payload)) {
+                    is app.spent.data.SaveResult.Saved -> onSaved()
+                    is app.spent.data.SaveResult.Queued -> {
+                        android.widget.Toast.makeText(context, "Saved on this phone. It will be sent when you are online.", android.widget.Toast.LENGTH_LONG).show()
+                        onSaved()
+                    }
+                    is app.spent.data.SaveResult.Failed -> error = result.message
+                }
+                saving = false
+            }
         }
     }
 

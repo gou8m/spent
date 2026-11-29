@@ -4,6 +4,7 @@ import android.app.Application
 import app.spent.core.ApiClient
 import app.spent.core.ApiException
 import app.spent.core.DiskCache
+import app.spent.core.OfflineQueue
 import app.spent.core.Prefs
 import app.spent.core.TokenStore
 import app.spent.data.Repository
@@ -43,12 +44,24 @@ class AppContainer(app: Application) {
     private val cache = DiskCache(app)
     val prefs = Prefs(app)
     val api = ApiClient(BuildConfig.API_BASE, tokens)
-    val repo = Repository(api, cache, scope)
+    val queue = OfflineQueue(app)
+    val repo = Repository(api, cache, scope, queue)
 
     private val _session = MutableStateFlow<Session>(if (api.hasSession()) Session.SignedIn(null) else Session.SignedOut)
     val session: StateFlow<Session> = _session
 
     init {
+        // Whenever a connection comes back, send what was saved offline.
+        runCatching {
+            val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+            cm.registerDefaultNetworkCallback(
+                object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) {
+                        if (api.hasSession()) scope.launch { repo.flushQueue() }
+                    }
+                },
+            )
+        }
         scope.launch {
             api.signedOut.collectLatest {
                 repo.clearCache()

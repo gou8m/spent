@@ -28,6 +28,10 @@ export function authedRoute<P = Record<string, string>>(
       const params = await ctx.params;
       return await runAsApiUser(userId, () => handler(req, { userId, params }));
     } catch (err) {
+      // The account behind a valid token no longer exists (the website's redirect to "session ended"): the app must sign out.
+      if (err && typeof err === "object" && "digest" in err && String((err as { digest: unknown }).digest).startsWith("NEXT_REDIRECT")) {
+        return json({ error: "This account no longer exists." }, 401);
+      }
       console.error("[api/v1]", req.nextUrl.pathname, err);
       return json({ error: "Something went wrong. Please try again." }, 500);
     }

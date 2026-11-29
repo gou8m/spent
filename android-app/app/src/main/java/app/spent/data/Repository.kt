@@ -19,11 +19,25 @@ import kotlinx.serialization.json.put
  * Screens only read these flows; writes go through [act], which runs one of the website's own
  * server actions and then refreshes whatever it may have changed.
  */
+/** What happened when a new transaction was saved. */
+sealed interface SaveResult {
+    data object Saved : SaveResult
+
+    /** The phone was offline: it is kept on the phone and sent as soon as there is a connection. */
+    data object Queued : SaveResult
+
+    data class Failed(val message: String) : SaveResult
+}
+
 class Repository(
     private val api: ApiClient,
     private val cache: DiskCache,
     private val scope: CoroutineScope,
+    private val queue: app.spent.core.OfflineQueue,
 ) {
+    /** Transactions waiting on the phone to be sent. */
+    val pending = queue.items
+
     private fun <T> remote(key: String, serializer: KSerializer<T>, fetch: suspend () -> T) = RemoteValue(scope, cache, key, serializer, fetch)
 
     private suspend fun <T> q(name: String, serializer: KSerializer<T>, args: JsonObject = JsonObject(emptyMap())): T =
@@ -117,8 +131,67 @@ class Repository(
         return result
     }
 
+    /**
+     * Saves a new transaction. With no connection it is kept on the phone (with a key, so a retry can never add it
+     * twice) and sent later; the person sees it as saved either way.
+     */
+    suspend fun createTransaction(payload: Map<String, Any?>): SaveResult {
+        val encoded = jsonOf(payload).toString()
+        val key = java.util.UUID.randomUUID().toString()
+        return try {
+            val result = api.actionKeyed("createTransactionAction", key, jsonOf(payload))
+            val error = (result as? JsonObject)?.get("error")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            if (error != null && error != "null") {
+                SaveResult.Failed(error)
+            } else {
+                refreshAll()
+                SaveResult.Saved
+            }
+        } catch (e: ApiException) {
+            if (e.isNetwork) {
+                // The key is kept with the saved copy, so if the server did receive this one the retry is recognised.
+                queue.addWithKey(key, encoded)
+                SaveResult.Queued
+            } else {
+                SaveResult.Failed(e.message ?: "Something went wrong.")
+            }
+        }
+    }
+
+    private val flushLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Sends what was saved offline, oldest first. Stops at the first connection problem; a rejected one is kept with its reason. */
+    suspend fun flushQueue() {
+        if (!flushLock.tryLock()) return
+        try {
+            var sent = false
+            for (item in queue.items.value.filter { it.error == null }) {
+                try {
+                    val args = AppJson.parseToJsonElement(item.payload)
+                    val result = api.actionKeyed("createTransactionAction", item.key, args)
+                    val error = (result as? JsonObject)?.get("error")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                    if (error != null && error != "null") {
+                        queue.markFailed(item.key, error)
+                    } else {
+                        queue.remove(item.key)
+                        sent = true
+                    }
+                } catch (e: ApiException) {
+                    if (e.isNetwork) break
+                    queue.markFailed(item.key, e.message ?: "Could not be sent.")
+                }
+            }
+            if (sent) refreshAll()
+        } finally {
+            flushLock.unlock()
+        }
+    }
+
+    fun discardPending(key: String) = queue.remove(key)
+
     fun clearCache() {
         cache.clear()
+        queue.clear()
     }
 
     fun launchRefresh() {
