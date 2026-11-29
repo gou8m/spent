@@ -158,13 +158,13 @@ private fun BalanceCard(data: Dashboard, container: AppContainer, onOpenAccounts
     Box(Modifier.padding(horizontal = 20.dp)) {
         HeroCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Total Balance", color = c.textOnAccent.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Text(formatMoney(data.totalBalance, currency), color = c.textOnAccent, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp, maxLines = 1)
+                Text("Total Balance", color = c.heroText.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(formatMoney(data.totalBalance, currency), color = c.heroText, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp, maxLines = 1)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    val pillBg = if (c.isDark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.1f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.2f)
-                    Pill("+${formatMoney(data.income, currency)} income", background = pillBg, content = c.textOnAccent)
+                    val pillBg = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.2f)
+                    Pill("+${formatMoney(data.income, currency)} income", background = pillBg, content = c.heroText)
                 }
-                Pill("-${formatMoney(data.expense, currency)} spent", background = if (c.isDark) androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.1f) else androidx.compose.ui.graphics.Color.White.copy(alpha = 0.2f), content = c.textOnAccent)
+                Pill("-${formatMoney(data.expense, currency)} spent", background = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.2f), content = c.heroText)
             }
         }
     }

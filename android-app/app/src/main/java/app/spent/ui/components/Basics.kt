@@ -77,7 +77,7 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
-            .background(Spent.colors.accent)
+            .background(Spent.colors.heroBrush)
             .padding(horizontal = 24.dp, vertical = 26.dp),
     ) { content() }
 }

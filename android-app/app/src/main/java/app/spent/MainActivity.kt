@@ -26,7 +26,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as SpentApp).container
         setContent {
-            SpentTheme {
+            val mode by container.prefs.theme.collectAsStateWithLifecycle()
+            val dark = when (mode) {
+                "dark" -> true
+                "light" -> false
+                else -> androidx.compose.foundation.isSystemInDarkTheme()
+            }
+            SpentTheme(darkTheme = dark) {
                 Root(container)
             }
         }

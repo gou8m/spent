@@ -125,7 +125,7 @@ fun MainShell(container: AppContainer) {
                 )
             }
             composable(Routes.TRANSACTIONS) { TransactionsScreen(container, txRefresh) { openTx = it } }
-            composable(Routes.ACCOUNTS) { AccountsScreen(container) }
+            composable(Routes.ACCOUNTS) { AccountsScreen(container) { openTx = it } }
             composable(Routes.SETTINGS) { SettingsScreen(container) }
         }
 

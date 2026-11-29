@@ -4,6 +4,7 @@ import android.app.Application
 import app.spent.core.ApiClient
 import app.spent.core.ApiException
 import app.spent.core.DiskCache
+import app.spent.core.Prefs
 import app.spent.core.TokenStore
 import app.spent.data.Repository
 import app.spent.data.User
@@ -40,6 +41,7 @@ class AppContainer(app: Application) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tokens = TokenStore(app)
     private val cache = DiskCache(app)
+    val prefs = Prefs(app)
     val api = ApiClient(BuildConfig.API_BASE, tokens)
     val repo = Repository(api, cache, scope)
 
