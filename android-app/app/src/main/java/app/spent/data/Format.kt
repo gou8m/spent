@@ -78,3 +78,11 @@ fun String.dateShort(): String = toLocalDate().fmtShort()
 fun String.dateLong(): String = toLocalDate().fmtLong()
 
 fun ZonedDateTime.iso(): String = toInstant().toString()
+
+/** An amount as plain editable text ("1250.5"), for filling an amount box when editing. Zero becomes empty. */
+fun plainAmount(minor: Long, currency: String): String {
+    if (minor == 0L) return ""
+    val d = decimalsFor(currency)
+    val value = abs(toMajor(minor, currency))
+    return if (d == 0) value.toLong().toString() else "%.${d}f".format(Locale.ENGLISH, value).trimEnd('0').trimEnd('.')
+}

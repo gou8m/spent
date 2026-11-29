@@ -29,7 +29,7 @@ import app.spent.data.Repository
 import app.spent.data.SWATCH_IDS
 import app.spent.data.decimalsFor
 import app.spent.data.formatMoney
-import app.spent.data.toMajor
+import app.spent.data.plainAmount
 import app.spent.ui.components.AmountField
 import app.spent.ui.components.ChipFlow
 import app.spent.ui.components.FormSheet
@@ -48,12 +48,6 @@ import app.spent.ui.components.TransactionRow
 import app.spent.ui.theme.Spent
 import kotlinx.coroutines.launch
 
-private fun plain(minor: Long, currency: String): String {
-    if (minor == 0L) return ""
-    val d = decimalsFor(currency)
-    return if (d == 0) kotlin.math.abs(minor).toString() else "%.${d}f".format(java.util.Locale.ENGLISH, kotlin.math.abs(toMajor(minor, currency))).trimEnd('0').trimEnd('.')
-}
-
 /** Add or edit an account. Credit cards take a limit and what is already used; other accounts take today's balance. */
 @Composable
 fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> Unit, onSaved: () -> Unit) {
@@ -62,9 +56,9 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
     var type by remember { mutableStateOf(editing?.type ?: "BANK") }
     var subtype by remember { mutableStateOf(editing?.bankSubtype ?: "SAVINGS") }
     var currency by remember { mutableStateOf(editing?.currency ?: container.userCurrency()) }
-    var balance by remember { mutableStateOf(if (editing != null && editing.type != "CREDIT_CARD") plain(editing.startingBalance, editing.currency) else "") }
-    var limit by remember { mutableStateOf(editing?.creditLimit?.let { plain(it, editing.currency) } ?: "") }
-    var used by remember { mutableStateOf(if (editing != null && editing.type == "CREDIT_CARD") plain(editing.startingBalance, editing.currency) else "") }
+    var balance by remember { mutableStateOf(if (editing != null && editing.type != "CREDIT_CARD") plainAmount(editing.startingBalance, editing.currency) else "") }
+    var limit by remember { mutableStateOf(editing?.creditLimit?.let { plainAmount(it, editing.currency) } ?: "") }
+    var used by remember { mutableStateOf(if (editing != null && editing.type == "CREDIT_CARD") plainAmount(editing.startingBalance, editing.currency) else "") }
     var daily by remember { mutableStateOf(editing?.allowExpense ?: true) }
     var icon by remember { mutableStateOf(editing?.icon ?: "landmark") }
     var color by remember { mutableStateOf(editing?.color ?: "emerald") }
