@@ -1,6 +1,6 @@
 /**
  * The newest Android app build. Bump this (and ship the APK) with every Android release, see
- * android/README.md. The installed app compares its own version against this once a day and offers
+ * android-app/README.md. The installed app compares its own version against this once a day and offers
  * the download when it is behind.
  *
  * Updating in place (no second copy of the app) only works when every build keeps the SAME
@@ -9,13 +9,13 @@
 export const ANDROID_PACKAGE_ID = "in.spentonline.app";
 
 export const ANDROID_RELEASE = {
-  versionName: "3.21.0",
-  versionCode: 7,
+  versionName: "4.0.0",
+  versionCode: 100,
   /** Always the same file name (spent.apk), so a newer download simply replaces the older one. Served
    * from the latest GitHub Release, which also gives download counts; set ANDROID_APK_URL to host it
    * elsewhere. */
   apkUrl: process.env.ANDROID_APK_URL || "https://github.com/gou8m/spent/releases/latest/download/spent.apk",
-  notes: ["Existing loans, smoother keyboard, People banks and merchants"],
+  notes: ["Spent is now a fully native Android app: faster, smoother and works offline"],
 };
 
 /** Positive when `a` is newer than `b` (plain x.y.z numbers; missing parts count as 0). */

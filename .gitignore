@@ -48,3 +48,6 @@ next-env.d.ts
 # design reference pack (not shipped — redesign source material only)
 /design-reference/
 
+
+# design mockups (local only)
+/mockups/

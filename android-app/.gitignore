@@ -10,3 +10,6 @@ app/build/
 *.aab
 .idea/
 *.iml
+
+# logo and launch-animation options (local only)
+logo-options/
