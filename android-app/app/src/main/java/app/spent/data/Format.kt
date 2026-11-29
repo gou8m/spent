@@ -55,7 +55,8 @@ fun currencySymbol(currency: String): String = runCatching { Currency.getInstanc
 
 // ---- dates
 
-private val zone: ZoneId get() = ZoneId.systemDefault()
+/** Transactions, loans and bills are dated by calendar day, stored as UTC midnight (the website does the same), so days are read and written in UTC. */
+private val zone: ZoneId = java.time.ZoneOffset.UTC
 
 fun String.toInstantOrNull(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
 

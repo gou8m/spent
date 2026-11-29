@@ -19,9 +19,11 @@ data class User(
     val notifyBills: Boolean = true,
     val notifyBudgets: Boolean = true,
     val notifyGoals: Boolean = true,
-    val notifySubscriptions: Boolean = true,
     val notifyHolidays: Boolean = true,
     val notifyLoans: Boolean = true,
+    val dateOfBirth: String? = null,
+    val dobChangeCount: Int = 0,
+    val phone: String? = null,
     val emailVerified: String? = null,
     val pendingEmail: String? = null,
     val lastBackupAt: String? = null,
@@ -87,7 +89,7 @@ data class TxLoan(
     val id: String,
     val direction: String,
     val counterpartyType: String? = null,
-    val dueDate: String,
+    val dueDate: String? = null,
     val interestRate: Double? = null,
     val interestPeriod: String? = null,
     val payments: List<LoanPaymentAmount> = emptyList(),
@@ -112,6 +114,7 @@ data class Transaction(
     val account: Account? = null,
     val transferToAccount: Account? = null,
     val category: Category? = null,
+    val extraOut: Long = 0,
     val tags: List<TagLink> = emptyList(),
     val loan: TxLoan? = null,
     val loanPayments: List<LoanPaymentRow> = emptyList(),
@@ -192,15 +195,27 @@ data class Recurring(
     val nextOccurrence: String,
     val isSubscription: Boolean = false,
     val isActive: Boolean = true,
+    val dayRule: String = "DAY",
+    val amountVaries: Boolean = false,
+    val bonusAmount: Long? = null,
+    val bonusEveryMonths: Int? = null,
     val account: Account? = null,
     val category: Category? = null,
 )
 
 @Serializable
-data class PriceChange(val previous: Long = 0, val current: Long = 0)
+data class DueConfirmation(
+    val id: String,
+    val title: String = "",
+    val type: String = "EXPENSE",
+    val amount: Long = 0,
+    val currency: String = "INR",
+    val date: String = "",
+    val accountName: String = "",
+)
 
 @Serializable
-data class RecurringResponse(val rules: List<Recurring> = emptyList(), val priceChanges: Map<String, PriceChange> = emptyMap())
+data class RecurringResponse(val rules: List<Recurring> = emptyList(), val due: List<DueConfirmation> = emptyList())
 
 @Serializable
 data class LoanTerms(
@@ -265,7 +280,8 @@ data class LoanSummary(
     val currency: String = "INR",
     val originalAmount: Long = 0,
     val startDate: String = "",
-    val dueDate: String = "",
+    val dueDate: String? = null,
+    val standalone: Boolean = false,
     val originTransactionId: String? = null,
     val originAccountId: String? = null,
     val interestRate: Double? = null,
@@ -280,6 +296,9 @@ data class LoanSummary(
     val payments: List<LoanPaymentInput> = emptyList(),
     val paymentDetails: List<LoanPaymentDetail> = emptyList(),
 )
+
+@Serializable
+data class LoansResponse(val loans: List<LoanSummary> = emptyList(), val rates: Map<String, Double> = emptyMap())
 
 @Serializable
 data class AppNotification(

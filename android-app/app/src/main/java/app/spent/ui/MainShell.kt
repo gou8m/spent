@@ -96,6 +96,8 @@ fun MainShell(container: AppContainer) {
     var txRefresh by remember { mutableIntStateOf(0) }
     var openTx by remember { mutableStateOf<String?>(null) }
     var addOpen by remember { mutableStateOf(false) }
+    var editTx by remember { mutableStateOf<app.spent.data.Transaction?>(null) }
+    var duplicateOf by remember { mutableStateOf<app.spent.data.Transaction?>(null) }
 
     LaunchedEffect(Unit) { container.repo.bootstrap.start() }
     val boot by container.repo.bootstrap.state.collectAsStateWithLifecycle()
@@ -128,6 +130,30 @@ fun MainShell(container: AppContainer) {
         }
 
         if (onTab) {
+            AddButton(onClick = { addOpen = true }, modifier = Modifier.align(Alignment.BottomEnd))
+        }
+
+        openTx?.let { id ->
+            app.spent.ui.screens.TransactionDetailSheet(
+                container,
+                id,
+                onClose = { openTx = null },
+                onEdit = { openTx = null; editTx = it },
+                onDuplicate = { openTx = null; duplicateOf = it },
+                onDeleted = { openTx = null; txRefresh++ },
+            )
+        }
+        editTx?.let { t ->
+            app.spent.ui.screens.TransactionFormSheet(container, t, t.type, onClose = { editTx = null }, onSaved = { editTx = null; txRefresh++ })
+        }
+        duplicateOf?.let { t ->
+            app.spent.ui.screens.TransactionFormSheet(container, t, t.type, onClose = { duplicateOf = null }, onSaved = { duplicateOf = null; txRefresh++ }, asNew = true)
+        }
+        if (addOpen) {
+            app.spent.ui.screens.TransactionFormSheet(container, null, "EXPENSE", onClose = { addOpen = false }, onSaved = { addOpen = false; txRefresh++ })
+        }
+
+        if (onTab) {
             BubbleBar(
                 currentRoute = route,
                 onSelect = { nav.switchTab(it) },
@@ -135,6 +161,23 @@ fun MainShell(container: AppContainer) {
             )
         }
     }
+}
+
+/** The round + button that opens "New transaction", floating above the bottom bar. */
+@Composable
+private fun AddButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Spent.colors
+    Box(
+        modifier
+            .navigationBarsPadding()
+            .padding(end = 20.dp, bottom = 92.dp)
+            .size(58.dp)
+            .shadow(12.dp, CircleShape, ambientColor = c.accent.copy(alpha = 0.35f), spotColor = c.accent.copy(alpha = 0.35f))
+            .clip(CircleShape)
+            .background(c.accent)
+            .pressable(onClick, scaleTo = 0.92f),
+        contentAlignment = Alignment.Center,
+    ) { LucideIcon("plus", size = 26.dp, tint = c.textOnAccent, strokeWidth = 2.6f) }
 }
 
 private fun NavHostController.switchTab(route: String) {

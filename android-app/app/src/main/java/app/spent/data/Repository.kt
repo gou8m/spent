@@ -38,7 +38,7 @@ class Repository(
     val budgets = remote("budgets", ListSerializer(Budget.serializer())) { q("budgets", ListSerializer(Budget.serializer())) }
     val goals = remote("goals", ListSerializer(Goal.serializer())) { q("goals", ListSerializer(Goal.serializer())) }
     val recurring = remote("recurring", RecurringResponse.serializer()) { q("recurring", RecurringResponse.serializer()) }
-    val loans = remote("loans", ListSerializer(LoanSummary.serializer())) { q("loans", ListSerializer(LoanSummary.serializer())) }
+    val loans = remote("loans", LoansResponse.serializer()) { q("loans", LoansResponse.serializer()) }
 
     private val reportValues = HashMap<String, RemoteValue<Reports>>()
 
