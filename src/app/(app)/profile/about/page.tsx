@@ -82,12 +82,12 @@ export default function AboutPage() {
         <h2 className={heading}>What Spent asks for</h2>
         <div className="grid gap-2.5 sm:grid-cols-2">
           <Tile icon={UserRound} title="Name">So Spent can greet you.</Tile>
-          <Tile icon={Mail} title="Email">To sign in and to reach you.</Tile>
+          <Tile icon={Mail} title="Email">To sign in and to reach you. If you use Google, Spent gets your name and email from Google, only to sign you in.</Tile>
           <Tile icon={CalendarDays} title="Date of birth">Spent is for people aged 18 or over, and it can wish you a happy birthday.</Tile>
           <Tile icon={PenLine} title="Phone (optional)">Only if you want to add it.</Tile>
         </div>
         <p className="mt-3 rounded-[18px] bg-accent-subtle px-4 py-3 text-sm font-semibold leading-snug text-accent-hover">
-          No bank login. No access to your SMS, contacts, location, camera or card numbers. Spent never asks for a permission on your phone to track your spending.
+          No bank login. No access to your SMS, contacts, location, camera or card numbers. Spent never asks for a permission on your phone to track your spending. The Android app asks only to show alerts, and only if you want them.
         </p>
       </section>
 

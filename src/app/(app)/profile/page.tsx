@@ -12,6 +12,7 @@ import { HomeMenu } from "@/components/layout/home-menu";
 import { StatementRow } from "@/components/profile/statement-row";
 import { ChangePasswordDialog } from "@/components/profile/change-password-dialog";
 import { ShareAppRow } from "@/components/profile/app-share-rows";
+import { DeleteAccount } from "@/components/profile/delete-account";
 import { APP_VERSION } from "@/lib/constants";
 import { isUserVerified } from "@/lib/verified";
 
@@ -88,6 +89,8 @@ export default async function ProfilePage() {
           Sign out
         </button>
       </form>
+
+      <DeleteAccount email={user.email} />
 
       <p className="mt-4 text-center text-sm font-semibold text-text-muted">Spent. · Version {APP_VERSION}</p>
     </div>

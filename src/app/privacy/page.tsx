@@ -11,31 +11,35 @@ export default function PrivacyPage() {
       <p className="mt-3.5 text-[0.8125rem] text-text-secondary">Last updated {LAST_UPDATED}</p>
 
       <div className="mt-4.5 space-y-5 text-sm leading-relaxed text-text-primary">
-        <p>
-          This explains what Spent collects, why, and who else sees it. We don&apos;t sell your data, and we don&apos;t run
-          ads or analytics trackers in the app.
-        </p>
+        <p>This explains what Spent collects, why, and who else sees it. We don&apos;t sell your data, and we don&apos;t run ads or analytics trackers in the website or the Android app.</p>
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">What we collect</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5">
             <li><strong className="text-text-primary">Account info</strong> — name, email address, and password (we store a one-way hash, never the password itself). Also the preset picture you choose for your account.</li>
             <li><strong className="text-text-primary">Date of birth and phone</strong> — Spent is for people aged 18 or over, so we ask your date of birth to confirm that and to send you a birthday wish by email and notification. A phone number is optional. We never share either.</li>
-            <li><strong className="text-text-primary">Google sign-in</strong> — if you use &ldquo;Continue with Google&rdquo; instead of a password, we receive your name, email, and whether Google has verified that email. We never see your Google password.</li>
+            <li><strong className="text-text-primary">Google sign-in</strong> — if you use &ldquo;Continue with Google&rdquo; instead of a password, we receive your name, email, and whether Google has verified that email. We use them only to sign you in. We never see your Google password.</li>
             <li><strong className="text-text-primary">Financial data you enter</strong> — accounts, transactions (titles, amounts, dates, notes, tags), categories, budgets, goals, recurring bills, shared-expense groups (including the names you type for the people in them, who may never use Spent), and loans (including who they are with and due dates) that you create, or restore from a backup file. This is manually entered by you; Spent has no bank or card integration and doesn&apos;t fetch this from anywhere else.</li>
             <li><strong className="text-text-primary">Preferences</strong> — your primary currency, theme (light/dark and color), notification choices, and which in-app notifications you have already seen.</li>
           </ul>
         </section>
 
         <section>
+          <h2 className="text-lg font-bold tracking-tight text-text-primary">The Android app</h2>
+          <p className="mt-2">The Android app talks to the same servers as the website and collects nothing extra about you. It keeps these things on your phone:</p>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5">
+            <li><strong className="text-text-primary">Sign-in</strong> — a refresh token that keeps you signed in, encrypted with a key held in the Android Keystore. It is removed when you sign out or delete your account.</li>
+            <li><strong className="text-text-primary">A local copy of your data</strong> — the screens you open are saved on your phone so the app opens quickly and works without a connection. It holds only your own data and is cleared when you sign out.</li>
+            <li><strong className="text-text-primary">Unsent entries</strong> — transactions you save while offline wait on your phone and are sent when you are back online.</li>
+            <li><strong className="text-text-primary">App lock (optional)</strong> — uses your phone&apos;s fingerprint, face or screen lock. The check happens on your phone; your fingerprint, face or PIN never reaches us and never leaves your device.</li>
+            <li><strong className="text-text-primary">Alerts on your phone (optional)</strong> — every few hours the app checks for the same alerts the website shows and displays them as notifications. They are created on your phone, there is no push service, and the notification permission is optional.</li>
+            <li><strong className="text-text-primary">What the app does not use</strong> — no analytics or advertising SDKs, and no access to your SMS, contacts, location or camera.</li>
+          </ul>
+        </section>
+
+        <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">How we use it</h2>
-          <p className="mt-2">
-            Solely to run the app for you: showing your data back to you, sending account emails you&apos;ve triggered
-            (email verification, password reset, email-change confirmation), and calculating things like balances,
-            budget progress, reports, in-app reminders, budget warnings, and category suggestions. Reminders are shown inside
-            the app only; we do not send push, SMS, or reminder emails. We don&apos;t use your data for advertising, and we don&apos;t build any profile of
-            you beyond what the app needs to function.
-          </p>
+          <p className="mt-2">Solely to run the app for you: showing your data back to you, sending account emails you&apos;ve triggered (email verification, password reset, email-change confirmation), and calculating things like balances, budget progress, reports, in-app reminders, budget warnings, and category suggestions. Reminders are shown inside the app (and, if you turn them on, as notifications created on your phone by the Android app); we do not send push messages, SMS, or reminder emails. We don&apos;t use your data for advertising, and we don&apos;t build any profile of you beyond what the app needs to function.</p>
         </section>
 
         <section>
@@ -53,22 +57,12 @@ export default function PrivacyPage() {
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Cookies</h2>
-          <p className="mt-2">
-            Spent sets one essential cookie to keep you signed in. Your browser&apos;s local storage also keeps small interface
-            preferences, such as your theme and whether you dismissed the Get started checklist or the first-time guide.
-            For speed, your browser also keeps screens you opened in the last few minutes in its memory (cache), so going back
-            to one is instant; saving anything clears them, and closing the app empties that memory. Neither holds your
-            account password. There are no advertising or analytics cookies, and no cross-site tracking.
-          </p>
+          <p className="mt-2">Spent sets one essential cookie to keep you signed in on the website. Your browser&apos;s local storage also keeps small interface preferences, such as your theme and whether you dismissed the Get started checklist or the first-time guide. For speed, your browser also keeps screens you opened in the last few minutes in its memory (cache), so going back to one is instant; saving anything clears them, and closing the app empties that memory. Neither holds your account password. There are no advertising or analytics cookies, and no cross-site tracking. The Android app does not use cookies; it keeps the sign-in token described above.</p>
         </section>
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Security</h2>
-          <p className="mt-2">
-            Passwords are hashed (never stored in plain text), all traffic is encrypted in transit (HTTPS), and access
-            to the database is restricted to the app itself. No system is perfectly secure, but we don&apos;t take
-            shortcuts on the basics.
-          </p>
+          <p className="mt-2">Passwords are hashed (never stored in plain text), all traffic is encrypted in transit (HTTPS), and access to the database is restricted to the app itself. No system is perfectly secure, but we don&apos;t take shortcuts on the basics.</p>
         </section>
 
         <section>
@@ -77,41 +71,28 @@ export default function PrivacyPage() {
             <li><strong className="text-text-primary">Export</strong> — download a full backup of your data anytime from Settings &rarr; Backup &amp; restore, or a PDF statement for a period you choose from Settings &rarr; Data. Statements are generated on request and we do not store them.</li>
             <li><strong className="text-text-primary">Correct</strong> — edit your name, email, currency, and entries directly in the app.</li>
             <li><strong className="text-text-primary">Clear</strong> — wipe all your financial data yourself from Settings &rarr; Backup &amp; restore &rarr; Clear all data. Your login and settings stay.</li>
-            <li><strong className="text-text-primary">Delete</strong> — email us at{" "}
-              <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent-text hover:underline">{SUPPORT_EMAIL}</a>{" "}
-              to have your account and all associated data permanently deleted. There is no in-app button for deleting the account itself yet — we process these requests by hand.
-            </li>
+            <li><strong className="text-text-primary">Delete</strong> — go to Settings &rarr; Delete account, on the website or in the Android app, and type your email to confirm. Your account and everything in it is permanently removed straight away. If you can&apos;t sign in, email us at <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent-text hover:underline">{SUPPORT_EMAIL}</a> and we will delete it for you by hand.</li>
           </ul>
         </section>
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Data retention</h2>
-          <p className="mt-2">
-            We keep your data for as long as your account is active. If you ask us to delete your account, we remove
-            it (and everything linked to it — accounts, transactions, categories, and so on) from our production
-            database; backups age out on their normal schedule afterward.
-          </p>
+          <p className="mt-2">We keep your data for as long as your account is active. When you delete your account, everything linked to it — accounts, transactions, categories, budgets, goals, recurring bills, loans, people, shared-expense groups, and your sign-ins and tokens — is removed from our production database at once, and you are signed out. Backups and statements you downloaded stay with you. If you ask us by email instead, we do the same by hand; our own database backups age out on their normal schedule afterward.</p>
         </section>
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Children</h2>
-          <p className="mt-2">Spent isn&apos;t directed at children, and we don&apos;t knowingly collect data from anyone under 16.</p>
+          <p className="mt-2">Spent isn&apos;t directed at children, and we don&apos;t knowingly collect data from anyone under 18.</p>
         </section>
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Changes</h2>
-          <p className="mt-2">
-            If this policy changes materially, we&apos;ll update the date above. Continuing to use Spent afterward means
-            you accept the revised policy.
-          </p>
+          <p className="mt-2">If this policy changes materially, we&apos;ll update the date above. Continuing to use Spent afterward means you accept the revised policy.</p>
         </section>
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Contact</h2>
-          <p className="mt-2">
-            Questions, requests, or concerns about your data:{" "}
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent-text hover:underline">{SUPPORT_EMAIL}</a>.
-          </p>
+          <p className="mt-2">Questions, requests, or concerns about your data: <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent-text hover:underline">{SUPPORT_EMAIL}</a>.</p>
         </section>
       </div>
 

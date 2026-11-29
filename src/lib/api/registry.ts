@@ -36,6 +36,7 @@ import { exportUserBackup } from "@/lib/backup";
 
 import * as transactionActions from "@/actions/transactions";
 import * as accountActions from "@/actions/accounts";
+import * as accountDeletionActions from "@/actions/account-deletion";
 import * as budgetActions from "@/actions/budgets";
 import * as categoryActions from "@/actions/categories";
 import * as goalActions from "@/actions/goals";
@@ -259,5 +260,6 @@ export const ACTIONS: Record<string, Action> = {
     "cancelEmailChangeAction",
   ]),
   ...pick(backupActions, ["restoreBackupAction", "clearAllDataAction"]),
+  ...pick(accountDeletionActions, ["deleteMyAccountAction"]),
   ...pick(exchangeActions, ["getExchangeRateAction"]),
 };

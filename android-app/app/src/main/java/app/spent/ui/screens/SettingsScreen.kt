@@ -103,6 +103,7 @@ fun SettingsScreen(
     val user = bootstrapData(container)?.user
     var passwordOpen by remember { mutableStateOf(false) }
     var statementOpen by remember { mutableStateOf(false) }
+    var deleteOpen by remember { mutableStateOf(false) }
     val since = user?.createdAt?.toLocalDate()?.let { java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", java.util.Locale.ENGLISH).format(it) }
 
     Column(
@@ -155,7 +156,43 @@ fun SettingsScreen(
             NavRow("info", "About", onAbout)
         }
         Box(Modifier.padding(top = 28.dp)) { SecondaryButton("Sign out", { scope.launch { container.signOut() } }, Modifier.fillMaxWidth(), icon = "log-out", destructive = true) }
-        Text("Spent. · Version ${BuildConfig.VERSION_NAME}", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp).align(Alignment.CenterHorizontally))
+        Text(
+            "Delete account", color = c.expense, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 18.dp).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).pressable({ deleteOpen = true }, scaleTo = 0.97f).padding(horizontal = 14.dp, vertical = 8.dp),
+        )
+        Text("Spent. · Version ${BuildConfig.VERSION_NAME}", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
+    }
+    if (deleteOpen) {
+        var typed by remember { mutableStateOf("") }
+        var saving by remember { mutableStateOf(false) }
+        var error by remember { mutableStateOf<String?>(null) }
+        FormSheet(
+            "Delete your account?",
+            onClose = { deleteOpen = false },
+            onSave = {
+                if (typed.isBlank()) return@FormSheet run { error = "Type your email to confirm" }
+                saving = true
+                scope.launch {
+                    val problem = container.repo.act("deleteMyAccountAction", mapOf("confirmEmail" to typed.trim()))
+                    saving = false
+                    if (problem != null) error = problem else {
+                        deleteOpen = false
+                        container.signOut()
+                    }
+                }
+            },
+            saveLabel = "Delete my account",
+            saving = saving,
+            error = error,
+            height = 470,
+        ) {
+            Text("Everything in your account is removed permanently, on this phone and on our servers. This cannot be undone.", color = c.textSecondary, fontSize = 14.sp)
+            Text(
+                "Download a backup first", color = c.accentHover, fontSize = 14.sp, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable({ deleteOpen = false; onBackup() }, scaleTo = 0.97f).padding(vertical = 4.dp),
+            )
+            PillField("Type your email to confirm", typed, { typed = it }, placeholder = user?.email.orEmpty())
+        }
     }
     if (passwordOpen) PasswordSheet(container, onClose = { passwordOpen = false })
     if (statementOpen) StatementSheet(container, onClose = { statementOpen = false })
@@ -746,11 +783,11 @@ fun AboutScreen(onBack: () -> Unit, onLegal: (LegalPage) -> Unit = {}) {
             }
             AboutSection("What Spent asks for") {
                 AboutTile("user", "Name", "So Spent can greet you.")
-                AboutTile("mail", "Email", "To sign in and to reach you.")
+                AboutTile("mail", "Email", "To sign in and to reach you. If you use Google, Spent gets your name and email from Google, only to sign you in.")
                 AboutTile("calendar-days", "Date of birth", "Spent is for people aged 18 or over, and it can wish you a happy birthday.")
                 AboutTile("pen-line", "Phone (optional)", "Only if you want to add it.")
                 Text(
-                    "No bank login. No access to your SMS, contacts, location, camera or card numbers. Spent never asks for a permission on your phone to track your spending.",
+                    "No bank login. No access to your SMS, contacts, location, camera or card numbers. Spent never asks for a permission on your phone to track your spending. The Android app asks only to show alerts, and only if you want them.",
                     color = c.accentHover, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 2.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.accentSubtle).padding(horizontal = 16.dp, vertical = 12.dp),
                 )

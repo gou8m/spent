@@ -136,5 +136,11 @@ class ScreenshotsTest {
     @Test fun loans() = stack("loans") { app.spent.ui.screens.LoansScreen(it, {}) {} }
     @Test fun contact() = stack("contact") { app.spent.ui.screens.ContactScreen(it) {} }
     @Test fun addSheet() = stack("add") { app.spent.ui.screens.TransactionFormSheet(it, null, "EXPENSE", {}, {}) }
+    @Test fun getStarted() = stack("getstarted") { app.spent.ui.screens.GetStartedScreen(onDone = {}, signedIn = false) }
+    @Test fun terms() = stack("terms") { app.spent.ui.screens.TermsScreen(onBack = {}) }
+    @Test fun contactUs() = stack("contactus") { app.spent.ui.screens.ContactUsScreen(onBack = {}) }
+    @Test fun splash() = stack("splash") { app.spent.ui.screens.SplashScreen {} }
+    @Test fun people() = stack("people") { app.spent.ui.screens.PeopleListScreen(it, {}, {}, {}) }
+    @Test fun groups() = stack("groups") { app.spent.ui.screens.GroupsListScreen(it, {}, {}, {}) }
     @Test fun notifications() = stack("notifications") { NotificationsScreen(it) {} }
 }
