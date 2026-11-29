@@ -7,6 +7,14 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// The website's Google "Web client ID" (the same one as AUTH_GOOGLE_ID on the server). It is public, not a secret.
+// Put googleWebClientId=... in android-app/local.properties (or gradle.properties). Without it the Google button is hidden.
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.exists()) f.inputStream().use { load(it) }
+}
+val googleWebClientId: String = (localProps.getProperty("googleWebClientId") ?: (findProperty("googleWebClientId") as String?) ?: "").trim()
+
 // Release signing comes from keystore.properties (never committed), see README.md.
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
@@ -26,6 +34,7 @@ android {
         versionCode = 100
         versionName = "4.0.0"
         vectorDrawables.useSupportLibrary = true
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
 
     signingConfigs {
@@ -90,6 +99,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.okhttp)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.googleid)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.biometric)

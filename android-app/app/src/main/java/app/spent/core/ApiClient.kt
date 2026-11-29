@@ -68,6 +68,18 @@ open class ApiClient(private val baseUrl: String, private val tokens: TokenStore
         return json["user"]!!.jsonObject
     }
 
+    /** Sign in with the ID token Google gave the phone; the server checks it and answers like a normal sign-in. */
+    open suspend fun loginWithGoogle(idToken: String): JsonObject {
+        val body = buildJsonObject {
+            put("idToken", idToken)
+            put("deviceName", "${Build.MANUFACTURER} ${Build.MODEL}")
+        }
+        val json = postJson("/api/v1/auth/google", body.toString(), authorized = false)
+        accessToken = json["accessToken"]!!.jsonPrimitive.content
+        tokens!!.saveRefreshToken(json["refreshToken"]!!.jsonPrimitive.content)
+        return json["user"]!!.jsonObject
+    }
+
     /** Sign-up, "forgot password" and "resend verification": the same server steps the website uses. */
     open suspend fun accountStep(op: String, fields: Map<String, String>): JsonObject {
         val body = buildJsonObject {

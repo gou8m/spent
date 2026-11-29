@@ -89,6 +89,15 @@ class AppContainer(app: Application, apiOverride: ApiClient? = null) {
         e.message to e.errorCode
     }
 
+    suspend fun signInWithGoogle(idToken: String): String? = try {
+        val user = api.loginWithGoogle(idToken)
+        val parsed = app.spent.core.AppJson.decodeFromJsonElement(User.serializer(), user)
+        _session.value = Session.SignedIn(parsed)
+        null
+    } catch (e: ApiException) {
+        e.message
+    }
+
     suspend fun signOut() {
         api.logout()
         repo.clearCache()

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.withStyle
 import app.spent.ui.components.LucideIcon
 import app.spent.ui.components.SquareIconButton
 import androidx.compose.material3.Text
+import app.spent.ui.GoogleSignIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -243,6 +245,31 @@ fun LoginScreen(container: AppContainer) {
                                     loading = busy,
                                     enabled = ready,
                                 )
+                            }
+                            if ((m == AuthMode.SIGN_IN || m == AuthMode.SIGN_UP) && GoogleSignIn.available) {
+                                Row(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(Modifier.weight(1f).height(1.dp).background(c.divider))
+                                    Text("or", color = c.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                    Box(Modifier.weight(1f).height(1.dp).background(c.divider))
+                                }
+                                Row(
+                                    Modifier.padding(top = 20.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(c.surface2).pressable({
+                                        if (!busy) {
+                                            busy = true
+                                            error = null
+                                            scope.launch {
+                                                val result = GoogleSignIn.requestIdToken(context)
+                                                if (result.idToken != null) error = container.signInWithGoogle(result.idToken) else error = result.message
+                                                busy = false
+                                            }
+                                        }
+                                    }, scaleTo = 0.98f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.spent.R.drawable.ic_google_g), contentDescription = null, modifier = Modifier.size(22.dp))
+                                    Text("Continue with Google", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
+                                }
                             }
                             val openGetStarted = {
                                 runCatching {
