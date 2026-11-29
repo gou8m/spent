@@ -24,7 +24,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = 100
-        versionName = "2.0.0"
+        versionName = "4.0.0"
         vectorDrawables.useSupportLibrary = true
     }
 
@@ -46,8 +46,9 @@ android {
         }
         release {
             buildConfigField("String", "API_BASE", "\"https://www.spentonline.in\"")
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // The first phone builds are not shrunk, so a problem is never caused by the shrinker; turn on once proven.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }
