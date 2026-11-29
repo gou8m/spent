@@ -203,8 +203,9 @@ fun MenuSheet(onClose: () -> Unit, onPick: (String) -> Unit) {
                 Triple("budgets", "Budgets", "piggy-bank"),
                 Triple("goals", "Goals", "target"),
                 Triple("recurring", "Recurring", "repeat"),
-                Triple("calendar", "Calendar", "calendar-days"),
+                Triple("calendar", "Calendar", "calendar"),
                 Triple("reports", "Reports", "chart-pie"),
+                Triple("categories", "Categories", "tag"),
                 Triple("notifications", "Notifications", "bell"),
             ).forEach { (route, label, icon) ->
                 SurfaceCard(onClick = { onPick(route) }) {

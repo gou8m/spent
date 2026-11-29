@@ -91,6 +91,7 @@ object Routes {
     const val PREFERENCES = "preferences"
     const val BACKUP = "backup"
     const val ABOUT = "about"
+    const val CATEGORIES = "categories"
 }
 
 private data class Tab(val route: String, val label: String, val icon: String)
@@ -167,6 +168,7 @@ fun MainShell(container: AppContainer) {
             composable(Routes.PREFERENCES) { PreferencesScreen(container) { nav.popBackStack() } }
             composable(Routes.BACKUP) { BackupScreen(container) { nav.popBackStack() } }
             composable(Routes.ABOUT) { AboutScreen { nav.popBackStack() } }
+            composable(Routes.CATEGORIES) { app.spent.ui.screens.CategoriesScreen(container) { nav.popBackStack() } }
         }
 
         if (menuOpen) {

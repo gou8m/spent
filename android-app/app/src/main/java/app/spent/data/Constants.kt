@@ -30,7 +30,7 @@ val SWATCH_IDS = listOf("rose", "orange", "amber", "lime", "emerald", "teal", "c
 
 val CURRENCY_CODES = listOf("INR", "USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "SGD", "AED", "BRL", "MXN", "ZAR", "KRW")
 
-val GOAL_ICONS = listOf("target", "plane", "house", "car", "graduation-cap", "gift", "heart", "gem", "briefcase", "baby", "palmtree", "laptop")
+val GOAL_ICONS = listOf("target", "plane", "house", "car", "graduation-cap", "gift", "heart", "gem", "briefcase", "baby", "tree-palm", "laptop")
 val BUDGET_ICONS = listOf("piggy-bank", "shopping-cart", "utensils", "car", "house", "heart", "gift", "plane", "briefcase", "gamepad-2", "coffee", "tag")
 
 val PERIODS = listOf("WEEKLY" to "Weekly", "MONTHLY" to "Monthly", "YEARLY" to "Yearly", "CUSTOM" to "Custom")

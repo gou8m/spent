@@ -244,7 +244,7 @@ fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
         Triple("notifyBills", "Bills", "Due and overdue bills") to "receipt",
         Triple("notifyBudgets", "Budgets", "Close to or over a limit") to "piggy-bank",
         Triple("notifyGoals", "Goals", "Goal progress and dates") to "target",
-        Triple("notifyHolidays", "Holidays", "Festivals and holidays") to "calendar-days",
+        Triple("notifyHolidays", "Holidays", "Festivals and holidays") to "calendar",
         Triple("notifyLoans", "Loans", "Repay-by dates") to "handshake",
     )
 
