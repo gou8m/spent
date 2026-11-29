@@ -1,5 +1,11 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.LucideIcon
+import app.spent.data.toMinor
+import app.spent.ui.components.SelectField
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -171,7 +177,7 @@ fun RecurringScreen(container: AppContainer, onBack: () -> Unit) {
         }
     }
 
-    confirming?.let { d -> ConfirmDueSheet(container, d, onClose = { confirming = null }) }
+    confirming?.let { d -> ConfirmDueSheet(container, d, waiting = data?.due?.size ?: 1, onClose = { confirming = null }) }
     detail?.let { r -> RecurringDetails(container, r, onClose = { detail = null }, onEdit = { editing = r; detail = null }) }
     editing?.let { r -> RecurringFormSheet(container, r, onClose = { editing = null }, onSaved = { editing = null }) }
     if (adding) RecurringFormSheet(container, null, onClose = { adding = false }, onSaved = { adding = false })
@@ -269,38 +275,141 @@ private fun RecurringDetails(container: AppContainer, r: Recurring, onClose: () 
     }
 }
 
+/** On the due date of an "ask me each time" item: confirm the usual amount, or change it (web confirm-due-sheet.tsx). */
 @Composable
-private fun ConfirmDueSheet(container: AppContainer, due: DueConfirmation, onClose: () -> Unit) {
+private fun ConfirmDueSheet(container: AppContainer, due: DueConfirmation, waiting: Int, onClose: () -> Unit) {
+    val c = Spent.colors
     val scope = rememberCoroutineScope()
-    var amount by remember { mutableStateOf(plainAmount(due.amount, due.currency)) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var changing by remember { mutableStateOf(false) }
+    var amount by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
-    var saving by remember { mutableStateOf(false) }
-    FormSheet(
-        due.title,
-        onClose,
-        onSave = {
-            val value = amount.toDoubleOrNull() ?: 0.0
-            if (value <= 0) return@FormSheet run { error = "Enter an amount above 0" }
-            saving = true
-            scope.launch {
-                val problem = container.repo.act("confirmRecurringOccurrenceAction", due.id, value)
-                saving = false
-                if (problem != null) error = problem else onClose()
+    var busy by remember { mutableStateOf(false) }
+
+    fun finish(newAmount: Double?) {
+        busy = true
+        error = null
+        scope.launch {
+            val problem = if (newAmount == null) container.repo.act("confirmRecurringOccurrenceAction", due.id) else container.repo.act("confirmRecurringOccurrenceAction", due.id, newAmount)
+            busy = false
+            if (problem != null) {
+                error = problem
+            } else {
+                toast(context, if (newAmount == null) "${due.title} confirmed" else "${due.title} saved")
+                onClose()
             }
-        },
-        saveLabel = "Confirm",
-        saving = saving,
-        error = error,
-        height = 380,
-    ) {
-        Text("${due.date.dateLong()} · ${due.accountName}", color = Spent.colors.textSecondary, fontSize = 14.sp)
-        AmountField(amount, { amount = it }, due.currency, label = "Amount this time", big = false)
+        }
+    }
+
+    SpentSheet(onDismiss = onClose) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 4.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(64.dp).clip(RoundedCornerShape(22.dp)).background(c.accent), contentAlignment = Alignment.Center) {
+                LucideIcon("calendar-clock", size = 30.dp, tint = c.textOnAccent)
+            }
+            Text(
+                ((if (due.type == "INCOME") "Expected today" else "Due") + " · " + due.date.toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH))).uppercase(),
+                color = c.textSecondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.6.sp,
+                modifier = Modifier.padding(top = 16.dp),
+            )
+            Text(due.title, color = c.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+            Text(formatMoney(due.amount, due.currency), color = c.textPrimary, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp, modifier = Modifier.padding(top = 4.dp))
+            Text(due.accountName, color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 4.dp))
+            if (changing) {
+                AmountField(amount, { amount = it }, due.currency, Modifier.padding(top = 16.dp), label = "What was it this time?", error = error, big = false)
+            } else if (error != null) {
+                Text(error!!, color = c.expense, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+            }
+            Row(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (changing) {
+                    SecondaryButton("Back", { changing = false }, Modifier.weight(1f), enabled = !busy)
+                    PrimaryButton("Save", { finish(amount.toDouble()) }, Modifier.weight(1f), loading = busy, enabled = (amount.toDoubleOrNull() ?: 0.0) > 0)
+                } else {
+                    SecondaryButton("Change", { changing = true }, Modifier.weight(1f), enabled = !busy)
+                    PrimaryButton("Confirm", { finish(null) }, Modifier.weight(1f), loading = busy)
+                }
+            }
+            Text(
+                "Later" + if (waiting > 1) " ($waiting waiting)" else "",
+                color = c.textSecondary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 12.dp).pressable(onClose, scaleTo = 0.95f).padding(4.dp),
+            )
+        }
     }
 }
 
+/** One question with its answers stacked underneath; the answer so far is the green pill (web choice-card.tsx). */
+@Composable
+private fun ChoiceCard(icon: String, title: String, hint: String?, options: List<Triple<String, String, String?>>, value: String?, onPick: (String) -> Unit) {
+    val c = Spent.colors
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(c.accentSubtle).border(1.dp, c.accentBorder, shape).padding(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = c.accentHover) }
+            Column(Modifier.weight(1f)) {
+                Text(title, color = c.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
+                if (hint != null) Text(hint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEach { (v, label, note) ->
+                val on = v == value
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.accent else c.surface).pressable({ onPick(v) }, scaleTo = 0.98f).padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(label, color = if (on) c.textOnAccent else c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    if (note != null) Text(note, color = if (on) c.textOnAccent.copy(alpha = 0.85f) else c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+/** A card with an icon, a title and a hint, and two buttons (web PromptCard). */
+@Composable
+private fun PromptCard(icon: String, title: String, hint: String, primaryLabel: String, secondaryLabel: String, onPrimary: () -> Unit, onSecondary: () -> Unit, green: Boolean = true) {
+    val c = Spent.colors
+    val shape = RoundedCornerShape(22.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(if (green) c.accentSubtle else c.warningSubtle).border(1.dp, if (green) c.accentBorder else c.warning.copy(alpha = 0.3f), shape).padding(16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = if (green) c.accentHover else c.warning) }
+            Column(Modifier.weight(1f)) {
+                Text(title, color = c.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text(hint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.accent).pressable(onPrimary, scaleTo = 0.97f), contentAlignment = Alignment.Center) { Text(primaryLabel, color = c.textOnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.surface).pressable(onSecondary, scaleTo = 0.97f), contentAlignment = Alignment.Center) { Text(secondaryLabel, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+}
+
+private val RECURRING_CATEGORY_NAMES = listOf("Rent", "SIP", "Term Insurance", "Health Insurance", "Loan/EMI", "Subscriptions", "Emergency Fund", "Salary")
+private val DAY_RULE_LABELS = mapOf("DAY" to "Same date each month", "MONTH_END" to "Last day of the month", "LAST_WORKING_DAY" to "Last working day")
+private val FREQUENCY_UNITS = mapOf("DAILY" to "day", "WEEKLY" to "week", "MONTHLY" to "month", "YEARLY" to "year")
+
+private fun looksLikeSalary(title: String) = Regex("\\b(salary|payroll|wages?|stipend|pay ?cheque|pay ?check)\\b", RegexOption.IGNORE_CASE).containsMatchIn(title)
+private fun looksLikeRent(title: String) = Regex("\\b(rent|maintenance|emi|insurance|premium|subscription|bill)\\b", RegexOption.IGNORE_CASE).containsMatchIn(title)
+
+private fun ordinal(n: Int): String {
+    val suffix = if (n % 100 in 11..13) "th" else when (n % 10) { 1 -> "st"; 2 -> "nd"; 3 -> "rd"; else -> "th" }
+    return "$n$suffix"
+}
+
+/** Create or edit a recurring item (web recurring-form.tsx). */
 @Composable
 fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: () -> Unit, onSaved: () -> Unit) {
+    val c = Spent.colors
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val boot = bootstrapData(container)
     val accounts = boot?.accounts.orEmpty().filter { !it.isArchived }
     var type by remember { mutableStateOf(editing?.type ?: "EXPENSE") }
@@ -313,28 +422,65 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
     var interval by remember { mutableStateOf((editing?.interval ?: 1).toString()) }
     var start by remember { mutableStateOf(editing?.startDate?.toLocalDate() ?: LocalDate.now()) }
     var hasEnd by remember { mutableStateOf(editing?.endDate != null) }
-    var end by remember { mutableStateOf(editing?.endDate?.toLocalDate() ?: LocalDate.now().plusYears(1)) }
-    var subscription by remember { mutableStateOf(editing?.isSubscription ?: false) }
+    var end by remember { mutableStateOf(editing?.endDate?.toLocalDate() ?: LocalDate.now()) }
     var dayRule by remember { mutableStateOf(editing?.dayRule ?: "DAY") }
     var varies by remember { mutableStateOf(editing?.amountVaries ?: false) }
-    var bonusOn by remember { mutableStateOf(editing?.bonusAmount != null) }
-    var bonus by remember { mutableStateOf(editing?.bonusAmount?.let { plainAmount(it, currency) } ?: "") }
-    var bonusEvery by remember { mutableStateOf((editing?.bonusEveryMonths ?: 3).toString()) }
+    var bonusOn by remember { mutableStateOf(editing?.bonusAmount != null && editing.bonusAmount != 0L) }
+    var bonus by remember { mutableStateOf(editing?.bonusAmount?.let { plainAmount(it, editing.currency) } ?: "") }
+    var bonusEvery by remember { mutableStateOf(editing?.bonusEveryMonths?.toString() ?: "3") }
+    var step by remember { mutableStateOf(if (editing != null) "done" else "day") }
+    var errors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf<RecurringHint?>(null) }
 
     LaunchedEffect(accounts) { if (accountId == null && accounts.isNotEmpty()) accountId = accounts.first().id }
-    val categories = (if (type == "INCOME") boot?.incomeCategories else boot?.expenseCategories).orEmpty().filter { !it.isArchived }.sortedByDescending { it.usageCount }
+    val categories = (if (type == "INCOME") boot?.incomeCategories else boot?.expenseCategories).orEmpty().filter { !it.isArchived && it.name in RECURRING_CATEGORY_NAMES }
+
+    // "Use your last amount": offered once the title matches something already recorded.
+    LaunchedEffect(title, type) {
+        if (editing != null || amount.isNotEmpty() || title.trim().length < 2) {
+            if (title.trim().length < 2) hint = null
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(700)
+        hint = runCatching {
+            val raw = container.api.action("lookupRecurringHintAction", kotlinx.serialization.json.JsonPrimitive(title), kotlinx.serialization.json.JsonPrimitive(type)) as? kotlinx.serialization.json.JsonObject ?: return@runCatching null
+            fun s(k: String) = (raw[k] as? kotlinx.serialization.json.JsonPrimitive)?.content
+            RecurringHint(s("amount")?.toLongOrNull() ?: return@runCatching null, s("currency") ?: currency, s("accountId") ?: return@runCatching null, s("accountName") ?: "", s("categoryId")?.takeIf { it != "null" })
+        }.getOrNull()?.takeIf { h -> accounts.any { it.id == h.accountId } }
+    }
+
+    val monthly = frequency == "MONTHLY"
+    val open = editing != null || title.trim().length >= 2
+    val salary = type == "INCOME" && looksLikeSalary(title)
+    val shown = if (!open) "done" else if (step == "day" && !monthly) "amount" else if (step == "bonus" && !(type == "INCOME" && monthly)) "done" else step
+
+    fun pickCategory(id: String) {
+        categoryId = id
+        errors = errors - "categoryId"
+        val cat = categories.firstOrNull { it.id == id }
+        if (cat?.name == "Emergency Fund") accounts.firstOrNull { it.isEmergencyFund }?.let { accountId = it.id }
+    }
 
     fun save() {
         error = null
-        if (title.isBlank()) return run { error = "Title is required" }
+        val e = mutableMapOf<String, String>()
         val value = amount.toDoubleOrNull() ?: 0.0
-        if (value <= 0) return run { error = "Enter an amount above 0" }
-        if (accountId == null) return run { error = "Choose an account" }
-        if (categoryId == null) return run { error = "Choose a category" }
         val every = interval.toIntOrNull() ?: 0
-        if (every < 1) return run { error = "Repeat every must be at least 1" }
+        val withBonus = type == "INCOME" && monthly && bonusOn
+        val bonusValue = if (withBonus) bonus.toDoubleOrNull()?.takeIf { it != 0.0 } else null
+        val bonusEveryValue = if (withBonus) bonusEvery.toIntOrNull()?.takeIf { it != 0 } else null
+        if (title.isBlank()) e["title"] = "Title is required"
+        if (value <= 0) e["amount"] = "Amount must be greater than 0"
+        if (accountId == null) e["accountId"] = "Choose an account"
+        if (every < 1) e["interval"] = "Must be at least 1" else if (every > 365) e["interval"] = "Number must be less than or equal to 365"
+        if (categoryId == null) e["categoryId"] = "Please select a category."
+        if ((bonusValue == null) != (bonusEveryValue == null)) e["bonusAmount"] = "Enter both the bonus amount and how often"
+        if (bonusEveryValue != null && bonusEveryValue > 24) e["bonusEveryMonths"] = "Up to 24 months"
+        if (hasEnd && end < start) e["endDate"] = "End date must be after the start date"
+        errors = e
+        if (e.isNotEmpty()) return
         val payload = buildMap<String, Any?> {
             put("title", title.trim())
             put("amount", value)
@@ -345,73 +491,156 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
             put("interval", every)
             put("startDate", start.toIsoStart())
             if (hasEnd) put("endDate", end.toIsoStart())
-            put("isSubscription", subscription)
-            put("dayRule", if (frequency == "MONTHLY") dayRule else "DAY")
+            put("isSubscription", editing?.isSubscription ?: false)
+            put("dayRule", if (monthly) dayRule else "DAY")
             put("amountVaries", varies)
-            if (bonusOn && type == "INCOME" && frequency == "MONTHLY") {
-                put("bonusAmount", bonus.toDoubleOrNull() ?: 0.0)
-                put("bonusEveryMonths", bonusEvery.toIntOrNull() ?: 0)
-            }
+            if (bonusValue != null) put("bonusAmount", bonusValue)
+            if (bonusEveryValue != null) put("bonusEveryMonths", bonusEveryValue)
+            put("skipFirst", false)
         }
         saving = true
         scope.launch {
             val problem = if (editing != null) container.repo.act("updateRecurringAction", editing.id, payload) else container.repo.act("createRecurringAction", payload)
             saving = false
-            if (problem != null) error = problem else onSaved()
+            if (problem != null) {
+                error = problem
+            } else {
+                toast(context, if (editing != null) "Recurring transaction updated" else "Recurring transaction created")
+                onSaved()
+            }
         }
     }
 
     FormSheet(
-        if (editing != null) "Edit repeating item" else "New repeating item",
+        if (editing == null) "New recurring" else "Edit recurring transaction",
         onClose,
         ::save,
+        saveLabel = if (editing != null) "Save changes" else "Save recurring",
         saving = saving,
         error = error,
         height = 680,
-        extraActions = if (editing != null) {
-            {
-                SecondaryButton(
-                    "Delete",
-                    {
-                        scope.launch {
-                            val problem = container.repo.act("deleteRecurringAction", editing.id)
-                            if (problem != null) error = problem else onSaved()
-                        }
-                    },
-                    Modifier.fillMaxWidth(),
-                    icon = "trash-2",
-                    destructive = true,
-                )
-            }
-        } else {
-            null
-        },
     ) {
-        Segmented(listOf("EXPENSE" to "Expense", "INCOME" to "Income"), type, { type = it; categoryId = null })
-        PillField("Title", title, { title = it }, placeholder = if (type == "INCOME") "e.g. Salary" else "e.g. Rent")
-        AmountField(amount, { amount = it }, currency, label = "Amount", big = false)
-        SectionLabel("Account")
-        ChipFlow { accounts.forEach { a -> SelectChip(a.name, accountId == a.id, { accountId = a.id }, leadingIcon = a.icon) } }
-        SectionLabel("Category")
-        ChipFlow { categories.take(14).forEach { cat -> SelectChip(cat.name, categoryId == cat.id, { categoryId = cat.id }, leadingIcon = cat.icon) } }
-        SectionLabel("Repeats")
-        ChipFlow { FREQUENCIES.forEach { (v, label) -> SelectChip(label, frequency == v, { frequency = v }) } }
-        PillField("Every", interval, { interval = it.filter { ch -> ch.isDigit() }.take(3) }, keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, placeholder = "1")
-        DateField("Starts", start, { start = it })
-        if (frequency == "MONTHLY") {
-            SectionLabel("Which day")
-            ChipFlow { DAY_RULES.forEach { (v, label) -> SelectChip(label, dayRule == v, { dayRule = v }) } }
+        Segmented(listOf("EXPENSE" to "Expense", "INCOME" to "Income"), type, { type = it; categoryId = null; hint = null })
+        PillField("Title", title, { title = it }, placeholder = "e.g. Rent, Netflix, Salary", error = errors["title"])
+        hint?.let { h ->
+            PromptCard(
+                "history",
+                "Use your last ${title.trim()}?",
+                "${formatMoney(h.amount, h.currency)} from ${h.accountName}.",
+                "Use it",
+                "No thanks",
+                onPrimary = {
+                    amount = plainAmount(h.amount, h.currency)
+                    accountId = h.accountId
+                    if (h.categoryId != null && categories.any { it.id == h.categoryId }) categoryId = h.categoryId
+                    hint = null
+                },
+                onSecondary = { hint = null },
+            )
         }
-        ToggleRow("Ends on a date", null, hasEnd, { hasEnd = it })
-        if (hasEnd) DateField(null, end, { end = it })
-        ToggleRow("Amount changes each time", "Ask me to confirm the amount on the day", varies, { varies = it })
-        ToggleRow("Subscription", "Show it with your subscriptions", subscription, { subscription = it })
-        if (type == "INCOME" && frequency == "MONTHLY") {
-            ToggleRow("Extra bonus", "An extra amount every few months", bonusOn, { bonusOn = it })
-            if (bonusOn) {
-                AmountField(bonus, { bonus = it }, currency, label = "Bonus amount", big = false)
-                PillField("Every how many months", bonusEvery, { bonusEvery = it.filter { ch -> ch.isDigit() }.take(2) }, keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AmountField(amount, { amount = it }, currency, Modifier.weight(1f), label = if (varies) "Usual amount" else "Amount", big = false, error = errors["amount"])
+            Column(Modifier.weight(1f)) {
+                SelectField(
+                    "Account",
+                    accounts.firstOrNull { it.id == accountId }?.name,
+                    accounts.filter { type != "EXPENSE" || it.allowExpense }.map { it.id to it.name },
+                    { accountId = it; errors = errors - "accountId" },
+                    error = errors["accountId"] != null,
+                )
+                if (errors["accountId"] != null) Text(errors["accountId"]!!, color = c.expense, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
             }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Category", Modifier.padding(start = 4.dp))
+            ChipFlow { categories.forEach { cat -> SelectChip(cat.name, categoryId == cat.id, { pickCategory(cat.id) }, leadingIcon = cat.icon) } }
+            if (errors["categoryId"] != null) Text(errors["categoryId"]!!, color = c.expense, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Repeats", Modifier.padding(start = 4.dp))
+            Segmented(FREQUENCIES.map { it.first to it.second }, frequency, { frequency = it })
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillField("Every (${FREQUENCY_UNITS[frequency]}s)", interval, { interval = it.filter { ch -> ch.isDigit() } }, Modifier.weight(1f), keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, error = errors["interval"])
+            DateField("Starts", start, { start = it }, Modifier.weight(1f))
+        }
+
+        // The schedule questions, one at a time, then a one-line summary that can be reopened.
+        if (shown == "day") {
+            ChoiceCard(
+                "calendar-clock",
+                if (salary) "When does your salary arrive?" else "Which day of the month?",
+                if (salary) "Most people are paid on the last working day." else "Pick the rule that matches how it is charged.",
+                listOf(
+                    Triple("DAY", "Same date each month", "the ${ordinal(start.dayOfMonth)}"),
+                    Triple("MONTH_END", "Last day of the month", null),
+                    Triple("LAST_WORKING_DAY", "Last working day", "Mon to Fri"),
+                ),
+                dayRule,
+            ) { dayRule = it; step = "amount" }
+        }
+        if (shown == "amount") {
+            ChoiceCard(
+                "wallet",
+                if (looksLikeRent(title)) "Is the amount always the same?" else "Does the amount stay the same?",
+                if (looksLikeRent(title)) "Rent is mostly the same but changes now and then. Choose ask me to check each time." else "Ask me each time shows a prompt on the due date to confirm or change it.",
+                listOf(Triple("SAME", "Always the same", "added automatically"), Triple("ASK", "Ask me each time", "confirm or change")),
+                if (varies) "ASK" else "SAME",
+            ) {
+                varies = it == "ASK"
+                step = if (type == "INCOME" && monthly) "bonus" else "done"
+            }
+        }
+        if (shown == "bonus") {
+            ChoiceCard(
+                "gift",
+                "Do you get a bonus?",
+                "Many employers pay one every few months, on top of the regular amount.",
+                listOf(Triple("NO", "No bonus", null), Triple("YES", "Yes, add a bonus", null)),
+                if (bonusOn) "YES" else "NO",
+            ) {
+                bonusOn = it == "YES"
+                if (it == "NO") step = "done"
+            }
+            if (bonusOn) {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        AmountField(bonus, { bonus = it }, currency, Modifier.weight(1f), label = "Bonus amount", big = false, error = errors["bonusAmount"])
+                        PillField("Every (months)", bonusEvery, { bonusEvery = it.filter { ch -> ch.isDigit() } }, Modifier.weight(1f), keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, error = errors["bonusEveryMonths"])
+                    }
+                    PrimaryButton("Done", { step = "done" }, Modifier.padding(top = 12.dp), enabled = bonus.isNotEmpty() && bonusEvery.isNotEmpty())
+                }
+            }
+        }
+        if (open && shown == "done") {
+            val bonusMinor = toMinor(bonus.toDoubleOrNull() ?: 0.0, currency)
+            val summary = listOf(
+                if (monthly) DAY_RULE_LABELS[dayRule] ?: dayRule else FREQUENCIES.firstOrNull { it.first == frequency }?.second ?: frequency,
+                if (varies) "Ask me each time" else "Same amount",
+            ) + (if (type == "INCOME" && monthly) listOf(if (bonusOn && bonus.isNotEmpty()) "Bonus ${formatMoney(bonusMinor, currency)} every ${bonusEvery.ifEmpty { "3" }} months" else "No bonus") else emptyList())
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("calendar-clock", size = 20.dp, tint = c.accentHover) }
+                Column(Modifier.weight(1f)) {
+                    Text("Schedule", color = c.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(summary.joinToString(" · "), color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
+                }
+                Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable({ step = "day" }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 16.dp, tint = c.textSecondary) }
+            }
+        }
+        if (errors["bonusAmount"] != null && shown != "bonus") Text(errors["bonusAmount"]!!, color = c.expense, fontSize = 13.sp)
+        if (hasEnd) {
+            DateField("Ends", end, { end = it })
+            if (errors["endDate"] != null) Text(errors["endDate"]!!, color = c.expense, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
+        }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(20.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Has an end date", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            SpentSwitch(hasEnd, { hasEnd = it })
         }
     }
 }
+
+private class RecurringHint(val amount: Long, val currency: String, val accountId: String, val accountName: String, val categoryId: String?)

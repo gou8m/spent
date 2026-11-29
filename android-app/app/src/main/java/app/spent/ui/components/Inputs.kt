@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -144,12 +147,12 @@ fun DateField(label: String?, value: LocalDate, onChange: (LocalDate) -> Unit, m
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (label != null) SectionLabel(label, Modifier.padding(start = 4.dp))
         Row(
-            Modifier.fillMaxWidth().height(56.dp).background(c.surface2, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 18.dp),
+            Modifier.fillMaxWidth().height(52.dp).background(c.surface2, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            LucideIcon("calendar", size = 20.dp, tint = c.textSecondary)
-            Text(if (value == LocalDate.now()) "Today" else value.fmtLong(), color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            LucideIcon("calendar", size = 18.dp, tint = c.textSecondary)
+            Text(if (value == LocalDate.now()) "Today" else value.fmtLong(), color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         }
     }
     if (open) {
@@ -205,5 +208,67 @@ fun SpentSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean 
     ) {
         // offset, not padding: the spring can overshoot a little below zero, and padding may not be negative.
         Box(Modifier.offset(x = offset).size(24.dp).background(Color.White, CircleShape))
+    }
+}
+
+
+/** The green amount card of the add sheet: a centred symbol and figure that grow as digits are typed. */
+@Composable
+fun HeroAmountField(raw: String, onChange: (String) -> Unit, currency: String, footer: String? = null, error: String? = null) {
+    val c = Spent.colors
+    val shown = displayAmount(raw, currency)
+    val size = when {
+        shown.length > 12 -> 28.sp
+        shown.length > 9 -> 34.sp
+        shown.length > 6 -> 42.sp
+        else -> 48.sp
+    }
+    val style = TextStyle(color = c.heroText, fontSize = size, fontFamily = PlusJakarta, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(horizontal = 24.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Amount", color = c.heroTextSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(currencySymbol(currency), style = style)
+            Box(contentAlignment = Alignment.CenterStart) {
+                Text(shown.ifEmpty { "0.00" }, style = style.copy(color = if (shown.isEmpty()) c.heroTextSecondary.copy(alpha = 0.6f) else Color.Transparent))
+                BasicTextField(
+                    value = TextFieldValue(shown, TextRange(shown.length)),
+                    onValueChange = { onChange(sanitizeAmount(it.text, currency)) },
+                    singleLine = true,
+                    textStyle = style,
+                    cursorBrush = SolidColor(c.heroText),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    modifier = Modifier.width(IntrinsicSize.Min).defaultMinSize(minWidth = 4.dp),
+                )
+            }
+        }
+        if (footer != null) Text(footer, color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+        if (error != null) Text(error, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** A closed field that opens a short list: "Select" until something is chosen. */
+@Composable
+fun <T> SelectField(label: String?, valueLabel: String?, options: List<Pair<T, String>>, onPick: (T) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Select", error: Boolean = false) {
+    val c = Spent.colors
+    var open by remember { mutableStateOf(false) }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (label != null) SectionLabel(label, Modifier.padding(start = 4.dp))
+        Box {
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).border(2.dp, if (error) c.expense else Color.Transparent, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(valueLabel ?: placeholder, color = if (valueLabel == null) c.textSecondary else c.textPrimary, fontSize = 15.sp, fontWeight = if (valueLabel == null) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                LucideIcon("chevron-down", size = 16.dp, tint = c.textSecondary)
+            }
+            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.surface) {
+                options.forEach { (value, text) ->
+                    androidx.compose.material3.DropdownMenuItem(text = { Text(text, color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, onClick = { open = false; onPick(value) })
+                }
+            }
+        }
     }
 }

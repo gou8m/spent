@@ -214,13 +214,13 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
                 }
                 if (elapsed > 0) {
                     Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        HeroStat("A day", formatMoney(perDay, currency, 0), Modifier.weight(1f))
-                        HeroStat(
+                        CalHeroStat("A day", formatMoney(perDay, currency, 0), Modifier.weight(1f))
+                        CalHeroStat(
                             if (biggest != null) "Biggest day, ${biggest.key.fmtShort()}" else "Biggest day",
                             if (biggest != null) formatMoney(biggest.value.expense, currency, 0) else "none",
                             Modifier.weight(1f),
                         )
-                        HeroStat("No-spend days", noSpend.toString(), Modifier.weight(1f))
+                        CalHeroStat("No-spend days", noSpend.toString(), Modifier.weight(1f))
                     }
                 }
             }
@@ -327,7 +327,7 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
 }
 
 @Composable
-private fun HeroStat(label: String, value: String, modifier: Modifier) {
+private fun CalHeroStat(label: String, value: String, modifier: Modifier) {
     val c = Spent.colors
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(label, color = c.heroTextSecondary, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)

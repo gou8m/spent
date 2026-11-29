@@ -1,5 +1,13 @@
 package app.spent.ui.screens
 
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -176,62 +184,128 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
     }
 }
 
-/** Alerts the server worked out (bills due, budgets near their limit, loans due), newest first. */
+/** Where a notification points: the screen route for a website path, or null when there is no such screen. */
+private fun routeFor(href: String): String? {
+    val path = href.substringBefore('?')
+    return when {
+        path == "/dashboard" -> "home"
+        path == "/transactions" -> "transactions"
+        path == "/budgets" -> "budgets"
+        path == "/goals" -> "goals"
+        path == "/loans" -> "loans"
+        path == "/recurring" -> "recurring"
+        path == "/accounts" -> "accounts"
+        path.startsWith("/people/") -> "party/" + android.net.Uri.encode(android.net.Uri.decode(path.removePrefix("/people/")))
+        else -> null
+    }
+}
+
+/**
+ * The website's bell panel: "Notifications", a "Mark all read" pill, one card per alert tinted by its colour
+ * (rose reads red, blue reads sky, the rest sit on the neutral surface), an unread dot, and "You're all caught up."
+ * [onNavigate] receives the route a tapped card points to.
+ */
 @Composable
-fun NotificationsScreen(container: AppContainer, onBack: () -> Unit) {
+fun NotificationsScreen(container: AppContainer, onNavigate: (String) -> Unit = {}, onBack: () -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val boot = bootstrapData(container)
-    val list = boot?.notifications.orEmpty()
-    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    var cleared by remember { mutableStateOf(setOf<String>()) }
+    var clearing by remember { mutableStateOf(false) }
+    val fresh = boot?.notifications.orEmpty()
+    // The welcome note stays visible for this visit even after it is marked read.
+    var welcome by remember { mutableStateOf<app.spent.data.AppNotification?>(null) }
+    LaunchedEffect(fresh) { fresh.firstOrNull { it.id == "welcome" }?.let { welcome = it } }
+    val all = fresh + listOfNotNull(welcome).filter { w -> fresh.none { it.id == w.id } }
+    val list = all.filter { it.id !in cleared }
+    val sky = if (c.isDark) Color(0xFF0F1D2B) else Color(0xFFC4E4FF)
+    val skyText = if (c.isDark) Color(0xFFCFE8FF) else Color(0xFF123049)
+    val skyText2 = if (c.isDark) Color(0xFFA9CBE8) else Color(0xFF26506F)
+
+    // The welcome note is a one-off: marked read the first time the list is opened.
+    LaunchedEffect(all.any { it.id == "welcome" }) {
+        if (all.any { it.id == "welcome" }) container.repo.act("markNotificationsReadAction", listOf("welcome"))
+    }
+
+    LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item {
             StackHeader("Notifications", onBack) {
-                if (list.any { !it.read }) {
-                    SecondaryButton("Mark read", { scope.launch { container.repo.act("markNotificationsReadAction", list.map { it.id }) } })
+                if (list.isNotEmpty()) {
+                    Box(
+                        Modifier.height(40.dp).clip(CircleShape).background(c.accentSubtle).pressable({
+                            if (!clearing) {
+                                clearing = true
+                                scope.launch {
+                                    val ids = all.map { it.id }
+                                    container.repo.act("markNotificationsReadAction", ids)
+                                    cleared = ids.toSet()
+                                    clearing = false
+                                }
+                            }
+                        }, scaleTo = 0.95f).padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(if (clearing) "Marking…" else "Mark all read", color = c.accentHover, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 }
             }
         }
-        if (list.isEmpty()) item { EmptyState("bell", "You are all caught up", "Bills, budgets and loans that need a look show up here.") }
+        if (list.isEmpty()) {
+            item { Text("You're all caught up.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 40.dp)) }
+        }
         items(list, key = { it.id }) { n ->
-            SurfaceCard(Modifier.padding(horizontal = 20.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconChip(n.icon, n.color, size = 44.dp)
-                    Column(Modifier.weight(1f)) {
-                        Text(n.title, color = c.textPrimary, fontSize = 15.sp, fontWeight = if (n.read) FontWeight.SemiBold else FontWeight.ExtraBold)
-                        if (n.description.isNotBlank()) Text(n.description, color = c.textSecondary, fontSize = 13.sp)
+            val card = when (n.color) { "rose" -> c.expenseSubtle; "blue" -> sky; else -> c.surface2 }
+            val title = when (n.color) { "rose" -> c.expense; "blue" -> skyText; else -> c.textPrimary }
+            val body = when (n.color) { "rose" -> c.expense.copy(alpha = 0.8f); "blue" -> skyText2; else -> c.textSecondary }
+            val dot = if (n.color == "rose") c.expense else c.accent
+            val route = routeFor(n.href)
+            Row(
+                Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(card)
+                    .then(if (route != null) Modifier.pressable({ onNavigate(route) }, scaleTo = 0.99f) else Modifier).padding(14.dp),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { IconChip(n.icon, n.color, size = 32.dp, flat = true) }
+                Column(Modifier.weight(1f)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(n.title, color = title, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                        if (!n.read) Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
                     }
+                    if (n.description.isNotBlank()) Text(n.description, color = body, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
     }
 }
 
-/** The list of places behind the Home menu button. */
+/** The page tiles behind the Home menu button: every page that is not a bottom tab, A to Z, three across. */
 @Composable
 fun MenuSheet(onClose: () -> Unit, onPick: (String) -> Unit) {
     val c = Spent.colors
     app.spent.ui.components.SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Menu", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-            listOf(
-                Triple("budgets", "Budgets", "piggy-bank"),
-                Triple("goals", "Goals", "target"),
-                Triple("recurring", "Recurring", "repeat"),
-                Triple("calendar", "Calendar", "calendar"),
-                Triple("reports", "Reports", "chart-pie"),
-                Triple("categories", "Categories", "tag"),
-                Triple("notifications", "Notifications", "bell"),
-            ).forEach { (route, label, icon) ->
-                SurfaceCard(onClick = { onPick(route) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        IconChip(icon, "emerald", size = 42.dp)
-                        Text(label, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
+            app.spent.ui.components.SheetTitleRow("Menu", onClose)
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(
+                    Triple("budgets", "Budgets", "calculator"),
+                    Triple("calendar", "Calendar", "calendar-days"),
+                    Triple("categories", "Categories", "tags"),
+                    Triple("goals", "Goals", "target"),
+                    Triple("recurring", "Recurring", "repeat"),
+                    Triple("reports", "Reports", "file-text"),
+                ).chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { (route, label, icon) ->
+                            Column(
+                                Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable({ onPick(route) }, scaleTo = 0.97f).padding(horizontal = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                            ) {
+                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 24.dp, tint = c.accent) }
+                                Text(label, color = c.textPrimary, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                            }
+                        }
                     }
                 }
             }
         }
     }
 }
-
-@Suppress("unused")
-private val keepHeight = Modifier.height(0.dp)

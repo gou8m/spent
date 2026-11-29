@@ -175,6 +175,34 @@ class Repository(
         }
     }
 
+    /** Edits a transaction. Offline, the edit is kept on the phone and sent later with a retry key. */
+    suspend fun updateTransaction(id: String, payload: Map<String, Any?>): SaveResult =
+        keyedWrite("updateTransactionAction", buildList { add(jsonOf(id)); add(jsonOf(payload)) })
+
+    /** Deletes a transaction. Offline, the delete is kept on the phone and sent later with a retry key. */
+    suspend fun deleteTransaction(id: String): SaveResult = keyedWrite("deleteTransactionAction", listOf(jsonOf(id)))
+
+    private suspend fun keyedWrite(action: String, args: List<JsonElement>): SaveResult {
+        val key = java.util.UUID.randomUUID().toString()
+        return try {
+            val result = api.actionKeyed(action, key, *args.toTypedArray())
+            val error = (result as? JsonObject)?.get("error")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+            if (error != null && error != "null") {
+                SaveResult.Failed(error)
+            } else {
+                refreshAll()
+                SaveResult.Saved
+            }
+        } catch (e: ApiException) {
+            if (e.isNetwork) {
+                queue.addWithKey(key, kotlinx.serialization.json.JsonArray(args).toString(), action)
+                SaveResult.Queued
+            } else {
+                SaveResult.Failed(e.message ?: "Something went wrong.")
+            }
+        }
+    }
+
     private val flushLock = kotlinx.coroutines.sync.Mutex()
 
     /** Sends what was saved offline, oldest first. Stops at the first connection problem; a rejected one is kept with its reason. */
@@ -184,8 +212,10 @@ class Repository(
             var sent = false
             for (item in queue.items.value.filter { it.error == null }) {
                 try {
-                    val args = AppJson.parseToJsonElement(item.payload)
-                    val result = api.actionKeyed("createTransactionAction", item.key, args)
+                    val parsed = AppJson.parseToJsonElement(item.payload)
+                    val args: List<JsonElement> =
+                        if (item.action == "createTransactionAction") listOf(parsed) else (parsed as? kotlinx.serialization.json.JsonArray)?.toList() ?: listOf(parsed)
+                    val result = api.actionKeyed(item.action, item.key, *args.toTypedArray())
                     val error = (result as? JsonObject)?.get("error")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
                     if (error != null && error != "null") {
                         queue.markFailed(item.key, error)

@@ -46,9 +46,9 @@ android {
         }
         release {
             buildConfigField("String", "API_BASE", "\"https://www.spentonline.in\"")
-            // The first phone builds are not shrunk, so a problem is never caused by the shrinker; turn on once proven.
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // Code and resources are shrunk; the keep rules for serialization and workers are in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfigs.findByName("release")?.let { signingConfig = it }
         }

@@ -1,5 +1,6 @@
 package app.spent.ui.screens
 
+import androidx.compose.foundation.border
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -115,9 +116,7 @@ fun SettingsScreen(
         }
         Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2)) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(Modifier.size(64.dp).background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.accent.copy(alpha = 0.78f), c.accentHover)), RoundedCornerShape(22.dp)), contentAlignment = Alignment.Center) {
-                    Text((user?.name ?: "?").take(1).uppercase(), color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                }
+                UserAvatar(user?.avatar ?: "avatar-1", user?.name.orEmpty(), 64.dp)
                 Column(Modifier.weight(1f)) {
                     Text(user?.name ?: "", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(user?.email ?: "", color = c.textSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -243,149 +242,326 @@ private fun StatementSheet(container: AppContainer, onClose: () -> Unit) {
 fun ContactScreen(container: AppContainer, onBack: () -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val user = bootstrapData(container)?.user
     var sheet by remember { mutableStateOf<String?>(null) }
+    var cancelling by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         BackHeader("Email and phone", onBack, Modifier.padding(top = 20.dp))
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            ContactCard("mail", "Email", user?.email.orEmpty(), { sheet = "email" }) {
+            FieldRowCard("Email", user?.email.orEmpty(), { sheet = "email" }, tile = { LucideIcon("mail", size = 24.dp, tint = c.textOnAccent) }) {
                 if (user?.pendingEmail != null) {
-                    Row {
-                        Text("Verification pending for ${user.pendingEmail} \u2014 ", color = c.accentHover, fontSize = 13.sp)
-                        Text("cancel", color = c.accentHover, fontSize = 13.sp, textDecoration = TextDecoration.Underline, modifier = Modifier.pressable({ scope.launch { container.repo.act("cancelEmailChangeAction") } }, scaleTo = 0.95f))
+                    Row(Modifier.padding(top = 4.dp)) {
+                        Text("Verification pending for ${user.pendingEmail} — ", color = c.accent, fontSize = 13.sp)
+                        Text(
+                            "cancel",
+                            color = c.accent,
+                            fontSize = 13.sp,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier.pressable({
+                                if (!cancelling) {
+                                    cancelling = true
+                                    scope.launch {
+                                        val problem = container.repo.act("cancelEmailChangeAction")
+                                        cancelling = false
+                                        toast(context, problem ?: "Email change cancelled")
+                                    }
+                                }
+                            }, scaleTo = 0.95f),
+                        )
                     }
                 }
             }
-            ContactCard("phone", "Phone", user?.phone?.takeIf { it.isNotBlank() } ?: "Not added", { sheet = "phone" }) {}
+            FieldRowCard("Phone", user?.phone?.takeIf { it.isNotBlank() } ?: "Not added", { sheet = "phone" }, tile = { LucideIcon("phone", size = 24.dp, tint = c.textOnAccent) }) {}
         }
     }
     when (sheet) {
-        "email" -> TextEditSheet("Change email", "New email", user?.pendingEmail.orEmpty(), { sheet = null }, KeyboardType.Email) { container.repo.act("requestEmailChangeAction", mapOf("newEmail" to it.trim())) }
-        "phone" -> TextEditSheet("Phone", "Phone number (optional)", user?.phone.orEmpty(), { sheet = null }, KeyboardType.Phone) { container.repo.act("updatePhoneAction", it.trim()) }
+        "email" -> EmailDialog(container, onClose = { sheet = null })
+        "phone" -> PhoneDialog(container, user?.phone.orEmpty(), user?.currency ?: container.userCurrency(), onClose = { sheet = null })
     }
 }
 
+/** A saved detail as a card: a gradient tile, the label and value, and a pencil button (web FieldRow with a tile). */
 @Composable
-private fun ContactCard(icon: String, label: String, value: String, onEdit: () -> Unit, initial: String? = null, nameFirst: Boolean = false, extra: @Composable () -> Unit) {
+private fun FieldRowCard(
+    label: String,
+    value: String,
+    onEdit: (() -> Unit)?,
+    tile: @Composable () -> Unit,
+    lockedNote: String? = null,
+    extra: @Composable () -> Unit,
+) {
     val c = Spent.colors
-    val gradient = androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.accent.copy(alpha = 0.78f), c.accentHover))
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(52.dp).background(gradient, RoundedCornerShape(18.dp)), contentAlignment = Alignment.Center) {
-            if (initial != null) Text(initial, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold) else LucideIcon(icon, size = 24.dp, tint = Color.White)
-        }
+        GradientTile(52.dp) { tile() }
         Column(Modifier.weight(1f)) {
-            Text(label, color = c.textPrimary, fontSize = if (nameFirst) 16.sp else 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(value, color = c.textSecondary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             extra()
         }
-        Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable(onEdit, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("square-pen", size = 16.dp, tint = c.textSecondary) }
+        if (onEdit != null) {
+            Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable(onEdit, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("square-pen", size = 16.dp, tint = c.textSecondary) }
+        } else if (lockedNote != null) {
+            Text(lockedNote, color = c.textMuted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
+        }
     }
 }
 
-/** One text value edited in a small sheet; `action` returns an error message, or null when saved. */
 @Composable
-private fun TextEditSheet(
-    title: String,
-    label: String,
-    initial: String,
-    onClose: () -> Unit,
-    keyboard: KeyboardType = KeyboardType.Text,
-    password: Boolean = false,
-    action: suspend (String) -> String?,
-) {
+private fun EmailDialog(container: AppContainer, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var value by remember { mutableStateOf(initial) }
+    val context = LocalContext.current
+    var value by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    FormSheet(
-        title,
+    FormDialog(
+        "Change email",
         onClose,
         onSave = {
+            error = null
+            val email = value.trim().lowercase()
+            if (!Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(email)) {
+                error = "Enter a valid email"
+                return@FormDialog
+            }
             saving = true
             scope.launch {
-                val problem = action(value)
+                val problem = container.repo.act("requestEmailChangeAction", mapOf("newEmail" to email))
                 saving = false
-                if (problem != null) error = problem else onClose()
+                if (problem != null) {
+                    error = problem
+                } else {
+                    toast(context, "Verification link sent to $email")
+                    onClose()
+                }
             }
         },
+        description = "We'll send a verification link to the new address. Your sign-in email won't change until you click it.",
+        saveLabel = "Send link",
         saving = saving,
-        error = error,
-        height = 340,
-    ) { PillField(label, value, { value = it }, keyboardType = keyboard, password = password) }
+    ) { PillField("New email", value, { value = it }, placeholder = "you@example.com", keyboardType = KeyboardType.Email, error = error) }
 }
 
 @Composable
+private fun PhoneDialog(container: AppContainer, initial: String, currency: String, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var value by remember { mutableStateOf(initial) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    FormDialog(
+        if (initial.isNotBlank()) "Change phone" else "Add phone",
+        onClose,
+        onSave = {
+            error = null
+            saving = true
+            scope.launch {
+                val problem = container.repo.act("updatePhoneAction", value.trim())
+                saving = false
+                if (problem != null) {
+                    error = problem
+                } else {
+                    toast(context, if (value.trim().isNotEmpty()) "Phone saved" else "Phone removed")
+                    onClose()
+                }
+            }
+        },
+        description = "Optional. Leave it empty to remove it.",
+        saving = saving,
+        saveEnabled = value != initial,
+    ) { PillField("Phone number", value, { value = it }, placeholder = if (currency == "INR") "+91 99999 99999" else "+ …", keyboardType = KeyboardType.Phone, error = error) }
+}
+
+/** Profile (web /profile/edit): the picture picker, name and email with an edit button, and the birthday card. */
+@Composable
 fun ProfileScreen(container: AppContainer, onBack: () -> Unit) {
     val c = Spent.colors
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val user = bootstrapData(container)?.user
     var sheet by remember { mutableStateOf<String?>(null) }
-    val repo = container.repo
+    var pickerOpen by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         BackHeader("Profile", onBack, Modifier.padding(top = 20.dp))
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            ContactCard("user", user?.name.orEmpty(), user?.email.orEmpty(), { sheet = "name" }, initial = (user?.name ?: "?").take(1).uppercase(), nameFirst = true) {}
-            ContactCard("cake", "Birthday", user?.dateOfBirth?.toLocalDate()?.fmtLong() ?: "Not added", { sheet = "birthday" }) {}
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Box {
+                    Box(Modifier.pressable({ pickerOpen = true }, scaleTo = 0.93f)) { UserAvatar(user?.avatar ?: "avatar-1", user?.name.orEmpty(), 52.dp) }
+                    DropdownMenu(expanded = pickerOpen, onDismissRequest = { pickerOpen = false }, containerColor = c.surface) {
+                        Column(Modifier.width(256.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("CHOOSE AN ICON", color = c.textMuted, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
+                            AVATAR_PRESETS.chunked(5).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    row.forEach { p ->
+                                        val on = (user?.avatar ?: "avatar-1") == p.id
+                                        Box(
+                                            Modifier.clip(RoundedCornerShape(16.dp)).border(2.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(16.dp)).padding(2.dp).pressable({
+                                                pickerOpen = false
+                                                scope.launch {
+                                                    val problem = container.repo.act("updateAvatarPresetAction", p.id)
+                                                    if (problem != null) toast(context, problem)
+                                                }
+                                            }, scaleTo = 0.9f),
+                                        ) { UserAvatar(p.id, user?.name.orEmpty(), 36.dp) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(user?.name.orEmpty(), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (user?.emailVerified != null) LucideIcon("badge-check", size = 14.dp, tint = c.accent, strokeWidth = 2.25f)
+                    }
+                    Text(user?.email.orEmpty(), color = c.textSecondary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable({ sheet = "name" }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("square-pen", size = 16.dp, tint = c.textSecondary) }
+            }
+            val dob = user?.dateOfBirth?.toLocalDate()
+            FieldRowCard(
+                "Birthday",
+                dob?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)) ?: "Not added",
+                if (dob != null && (user?.dobChangeCount ?: 0) >= 1) null else ({ sheet = "birthday" }),
+                tile = { LucideIcon("cake", size = 24.dp, tint = c.textOnAccent) },
+                lockedNote = "Changed once",
+            ) {}
         }
     }
 
     when (sheet) {
-        "name" -> TextEditSheet("Name", "Your name", user?.name.orEmpty(), { sheet = null }) { repo.act("updateNameAction", it.trim()) }
-        "birthday" -> BirthdaySheet(container, user, onClose = { sheet = null })
+        "name" -> NameDialog(container, user?.name.orEmpty(), onClose = { sheet = null })
+        "birthday" -> BirthdayDialog(container, user, onClose = { sheet = null })
     }
 }
 
 @Composable
-fun PasswordSheet(container: AppContainer, onClose: () -> Unit) {
+private fun NameDialog(container: AppContainer, initial: String, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var current by remember { mutableStateOf("") }
-    var next by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    var value by remember { mutableStateOf(initial) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    FormSheet(
+    FormDialog(
+        "Edit name",
+        onClose,
+        onSave = {
+            error = null
+            val name = value.trim()
+            if (name.isEmpty()) {
+                error = "Name is required"
+                return@FormDialog
+            }
+            saving = true
+            scope.launch {
+                val problem = container.repo.act("updateNameAction", name)
+                saving = false
+                if (problem != null) {
+                    error = problem
+                } else {
+                    toast(context, "Name updated")
+                    onClose()
+                }
+            }
+        },
+        saving = saving,
+    ) { PillField("Display name", value, { value = it }, error = error) }
+}
+
+/** Change password (web change-password-dialog.tsx): current, new and confirm. */
+@Composable
+fun PasswordSheet(container: AppContainer, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var current by remember { mutableStateOf("") }
+    var next by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var currentError by remember { mutableStateOf<String?>(null) }
+    var nextError by remember { mutableStateOf<String?>(null) }
+    var confirmError by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
+    FormDialog(
         "Change password",
         onClose,
         onSave = {
+            currentError = null
+            nextError = null
+            confirmError = null
+            if (current.isEmpty()) {
+                currentError = "Enter your current password"
+                return@FormDialog
+            }
+            if (next.length < 8 || !next.any { it.isUpperCase() } || !next.any { it.isLowerCase() } || !next.any { it.isDigit() } || next.all { it.isLetterOrDigit() }) {
+                nextError = "Use at least 8 characters with upper and lower case letters, a number and a symbol"
+                return@FormDialog
+            }
+            if (next != confirm) {
+                confirmError = "Passwords don't match"
+                return@FormDialog
+            }
             saving = true
             scope.launch {
                 val problem = container.repo.act("changePasswordAction", mapOf("currentPassword" to current, "newPassword" to next))
                 saving = false
-                if (problem != null) error = problem else onClose()
+                if (problem != null) {
+                    currentError = problem
+                } else {
+                    toast(context, "Password updated")
+                    onClose()
+                }
             }
         },
         saving = saving,
-        error = error,
-        height = 460,
     ) {
-        PillField("Current password", current, { current = it }, password = true)
-        PillField("New password", next, { next = it }, password = true)
-        Text("At least 8 characters, with upper and lower case letters, a number and a symbol.", color = Spent.colors.textSecondary, fontSize = 12.5.sp)
+        PillField("Current password", current, { current = it }, password = true, error = currentError)
+        PillField("New password", next, { next = it }, password = true, placeholder = "At least 8 characters", error = nextError)
+        if (nextError == null) Text("Uppercase, lowercase, a number, and a symbol.", color = Spent.colors.textMuted, fontSize = 13.sp)
+        PillField("Confirm new password", confirm, { confirm = it }, password = true, placeholder = "Re-enter new password", error = confirmError)
     }
 }
 
 @Composable
-private fun BirthdaySheet(container: AppContainer, user: User?, onClose: () -> Unit) {
+private fun BirthdayDialog(container: AppContainer, user: User?, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
-    var date by remember { mutableStateOf(user?.dateOfBirth?.toLocalDate() ?: LocalDate.now().minusYears(25)) }
+    val context = LocalContext.current
+    val initial = user?.dateOfBirth?.toLocalDate()
+    var date by remember { mutableStateOf(initial ?: LocalDate.now().minusYears(18)) }
+    var changed by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
-    FormSheet(
-        "Birthday",
+    FormDialog(
+        if (initial != null) "Change birthday" else "Add your birthday",
         onClose,
         onSave = {
+            error = null
+            val age = java.time.Period.between(date, LocalDate.now()).years
+            if (age < 18) {
+                error = "Spent is for people aged 18 or over"
+                return@FormDialog
+            }
+            if (age > 110) {
+                error = "Check your date of birth"
+                return@FormDialog
+            }
             saving = true
             scope.launch {
                 val problem = container.repo.act("updateBirthdayAction", date.toString())
                 saving = false
-                if (problem != null) error = problem else onClose()
+                if (problem != null) {
+                    error = problem
+                } else {
+                    toast(context, "Birthday saved")
+                    onClose()
+                }
             }
         },
+        description = if (initial != null) "You can change your birthday only once." else "Spent is for people aged 18 or over.",
         saving = saving,
-        error = error,
-        height = 380,
+        saveEnabled = changed && date != initial,
     ) {
-        DateField("Date of birth", date, { date = it })
-        Text("Spent is for people aged 18 or over. You can change this a limited number of times.", color = Spent.colors.textSecondary, fontSize = 12.5.sp)
+        DateField("Date of birth", date, { date = it; changed = true })
+        if (error != null) Text(error!!, color = Spent.colors.expense, fontSize = 13.sp)
     }
 }
 
@@ -484,6 +660,7 @@ fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
                     )
                 }
             }
+            PhoneSettingsCard(container)
         }
     }
 

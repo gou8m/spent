@@ -9,6 +9,21 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import app.spent.ui.theme.Motion
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -94,6 +109,9 @@ object Routes {
     const val CATEGORIES = "categories"
     const val CONTACT = "contact"
     const val LOANS = "loans"
+    const val PARTY = "party"
+    const val GROUP = "group"
+    const val GET_STARTED = "get_started"
 }
 
 private data class Tab(val route: String, val label: String, val icon: String)
@@ -105,10 +123,40 @@ private val TABS = listOf(
     Tab(Routes.SETTINGS, "Settings", "sliders-horizontal"),
 )
 
-private const val TAB_MS = 220
+private fun isTabRoute(route: String?) = TABS.any { it.route == route }
 
-private fun fadeThrough(): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = { fadeIn(tween(TAB_MS, delayMillis = 60)) }
-private fun fadeAway(): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = { fadeOut(tween(110)) }
+private typealias EnterT = AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition
+private typealias ExitT = AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition
+
+/**
+ * Tab to tab (and stack back to a tab): fade-through with a tiny scale. Pushed screens slide in from the end
+ * with a soft fade, while the screen underneath drifts back a little (parallax).
+ */
+private val navEnter: EnterT = {
+    if (isTabRoute(targetState.destination.route)) {
+        fadeIn(tween(Motion.FADE_IN_MS, delayMillis = 70, easing = Motion.EmphasizedDecel)) +
+            scaleIn(tween(Motion.PUSH_MS, delayMillis = 40, easing = Motion.EmphasizedDecel), initialScale = 0.985f)
+    } else {
+        slideInHorizontally(tween(Motion.PUSH_MS, easing = Motion.Emphasized)) { it / 3 } +
+            fadeIn(tween(Motion.FADE_IN_MS, easing = Motion.EmphasizedDecel))
+    }
+}
+private val navExit: ExitT = {
+    if (isTabRoute(targetState.destination.route)) {
+        fadeOut(tween(Motion.FADE_OUT_MS, easing = LinearEasing))
+    } else {
+        slideOutHorizontally(tween(Motion.PUSH_MS, easing = Motion.Emphasized)) { -it / 6 } +
+            fadeOut(tween(Motion.PUSH_MS, easing = Motion.Emphasized))
+    }
+}
+private val navPopEnter: EnterT = {
+    slideInHorizontally(tween(Motion.PUSH_MS, easing = Motion.Emphasized)) { -it / 6 } +
+        fadeIn(tween(Motion.FADE_IN_MS, easing = Motion.EmphasizedDecel))
+}
+private val navPopExit: ExitT = {
+    slideOutHorizontally(tween(Motion.PUSH_MS, easing = Motion.Emphasized)) { it / 3 } +
+        fadeOut(tween(Motion.FADE_OUT_MS + 80, easing = LinearEasing))
+}
 
 @Composable
 fun MainShell(container: AppContainer) {
@@ -127,15 +175,60 @@ fun MainShell(container: AppContainer) {
 
     LaunchedEffect(Unit) { container.repo.bootstrap.start() }
     val boot by container.repo.bootstrap.state.collectAsStateWithLifecycle()
+    var addType by remember { mutableStateOf("EXPENSE") }
+    val view = androidx.compose.ui.platform.LocalView.current
 
-    Box(Modifier.fillMaxSize().background(c.bg)) {
+    // Opened from an app shortcut, the quick-settings tile, the widget or a notification.
+    val launchAction by app.spent.platform.LaunchActions.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(launchAction) {
+        when (launchAction) {
+            app.spent.platform.LaunchActions.ADD_EXPENSE -> { addType = "EXPENSE"; addOpen = true }
+            app.spent.platform.LaunchActions.ADD_INCOME -> { addType = "INCOME"; addOpen = true }
+            app.spent.platform.LaunchActions.TRANSACTIONS -> nav.switchTab(Routes.TRANSACTIONS)
+            app.spent.platform.LaunchActions.NOTIFICATIONS -> nav.navigate(Routes.NOTIFICATIONS)
+            else -> return@LaunchedEffect
+        }
+        app.spent.platform.LaunchActions.consume()
+    }
+    // Phone alerts: keep the background check scheduled, and ask for the permission once, a while after start.
+    LaunchedEffect(Unit) { runCatching { app.spent.platform.Alerts.schedule(context) } }
+    app.spent.ui.screens.NotificationPermissionPrompt(container, enabled = boot.data != null)
+
+    // The bar and the add button slide away as a list scrolls down and return on scroll up, like the web.
+    val maxHidePx = with(LocalDensity.current) { 128.dp.toPx() }
+    var navHide by remember { mutableFloatStateOf(0f) }
+    var lastTabRoute by remember { mutableStateOf(Routes.HOME) }
+    LaunchedEffect(route) {
+        if (onTab) lastTabRoute = route ?: Routes.HOME
+        navHide = 0f
+    }
+    val scrollHide = remember(maxHidePx) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // Only react when something really scrolled, so a short page keeps its bar.
+                if (source == NestedScrollSource.UserInput && consumed.y != 0f) {
+                    navHide = (navHide - consumed.y).coerceIn(0f, maxHidePx)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                // Settle fully shown or fully hidden instead of stopping half way.
+                val target = if (navHide > maxHidePx * 0.5f) maxHidePx else 0f
+                if (navHide != target) animate(navHide, target, animationSpec = tween(Motion.FADE_IN_MS, easing = Motion.Sheet)) { v, _ -> navHide = v }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(c.bg).nestedScroll(scrollHide)) {
         NavHost(
             navController = nav,
             startDestination = Routes.HOME,
-            enterTransition = fadeThrough(),
-            exitTransition = fadeAway(),
-            popEnterTransition = fadeThrough(),
-            popExitTransition = fadeAway(),
+            enterTransition = navEnter,
+            exitTransition = navExit,
+            popEnterTransition = navPopEnter,
+            popExitTransition = navPopExit,
         ) {
             composable(Routes.HOME) {
                 HomeScreen(
@@ -153,7 +246,39 @@ fun MainShell(container: AppContainer) {
                     onAddTransaction = { addOpen = true },
                 )
             }
-            composable(Routes.TRANSACTIONS) { TransactionsScreen(container, txRefresh, onBack = { nav.switchTab(Routes.HOME) }) { openTx = it } }
+            composable(Routes.TRANSACTIONS) {
+                TransactionsScreen(
+                    container,
+                    txRefresh,
+                    onBack = { nav.switchTab(Routes.HOME) },
+                    onOpenParty = { nav.navigate("${Routes.PARTY}/${android.net.Uri.encode(it)}") },
+                    onOpenGroup = { nav.navigate("${Routes.GROUP}/${android.net.Uri.encode(it)}") },
+                ) { openTx = it }
+            }
+            composable("${Routes.PARTY}/{key}") { e ->
+                app.spent.ui.screens.PartyChatScreen(
+                    container,
+                    e.arguments?.getString("key").orEmpty(),
+                    onBack = { nav.popBackStack() },
+                    onOpenTransaction = { openTx = it },
+                    onOpenLoans = { nav.navigate(Routes.LOANS) },
+                    onAddForParty = { name, type ->
+                        duplicateOf = app.spent.data.Transaction(
+                            id = "",
+                            accountId = boot.data?.accounts?.firstOrNull { !it.isArchived }?.id.orEmpty(),
+                            type = type,
+                            amount = 0,
+                            currency = container.userCurrency(),
+                            title = name,
+                            date = java.time.Instant.now().toString(),
+                        )
+                    },
+                    refreshKey = txRefresh,
+                )
+            }
+            composable("${Routes.GROUP}/{id}") { e ->
+                app.spent.ui.screens.GroupDetailScreen(container, e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
+            }
             composable(Routes.ACCOUNTS) { AccountsScreen(container, onBack = { nav.switchTab(Routes.HOME) }, onOpenLoans = { nav.navigate(Routes.LOANS) }) { openTx = it } }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
@@ -163,7 +288,7 @@ fun MainShell(container: AppContainer) {
                     onContact = { nav.navigate(Routes.CONTACT) },
                     onBackup = { nav.navigate(Routes.BACKUP) },
                     onAbout = { nav.navigate(Routes.ABOUT) },
-                    onHowToUse = { runCatching { context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.spentonline.in/get-started"))) } },
+                    onHowToUse = { nav.navigate(Routes.GET_STARTED) },
                     onMenu = { menuOpen = true },
                 )
             }
@@ -178,6 +303,7 @@ fun MainShell(container: AppContainer) {
             composable(Routes.PROFILE) { ProfileScreen(container) { nav.popBackStack() } }
             composable(Routes.PREFERENCES) { PreferencesScreen(container) { nav.popBackStack() } }
             composable(Routes.BACKUP) { BackupScreen(container) { nav.popBackStack() } }
+            composable(Routes.GET_STARTED) { app.spent.ui.screens.GetStartedScreen(onDone = { nav.popBackStack() }) }
             composable(Routes.ABOUT) { AboutScreen { nav.popBackStack() } }
             composable(Routes.CATEGORIES) { app.spent.ui.screens.CategoriesScreen(container) { nav.popBackStack() } }
         }
@@ -186,8 +312,13 @@ fun MainShell(container: AppContainer) {
             MenuSheet(onClose = { menuOpen = false }, onPick = { menuOpen = false; nav.navigate(it) })
         }
 
-        if (onTab) {
-            AddButton(onClick = { addOpen = true }, modifier = Modifier.align(Alignment.BottomEnd))
+        AnimatedVisibility(
+            visible = onTab,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            enter = scaleIn(Motion.springy(), initialScale = 0.4f) + fadeIn(tween(Motion.FADE_IN_MS)),
+            exit = scaleOut(tween(Motion.FADE_OUT_MS + 60), targetScale = 0.6f) + fadeOut(tween(Motion.FADE_OUT_MS + 60)),
+        ) {
+            AddButton(onClick = { app.spent.ui.Haptics.tap(view); addOpen = true }, hideOffset = { minOf(navHide, maxHidePx * 0.56f) })
         }
 
         openTx?.let { id ->
@@ -207,14 +338,19 @@ fun MainShell(container: AppContainer) {
             app.spent.ui.screens.TransactionFormSheet(container, t, t.type, onClose = { duplicateOf = null }, onSaved = { duplicateOf = null; txRefresh++ }, asNew = true)
         }
         if (addOpen) {
-            app.spent.ui.screens.TransactionFormSheet(container, null, "EXPENSE", onClose = { addOpen = false }, onSaved = { addOpen = false; txRefresh++ })
+            app.spent.ui.screens.TransactionFormSheet(container, null, addType, onClose = { addOpen = false; addType = "EXPENSE" }, onSaved = { addOpen = false; addType = "EXPENSE"; txRefresh++ })
         }
 
-        if (onTab) {
+        AnimatedVisibility(
+            visible = onTab,
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(Motion.springyFast()) { it } + fadeIn(tween(Motion.FADE_IN_MS)),
+            exit = slideOutVertically(tween(Motion.FADE_IN_MS, easing = Motion.Sheet)) { it } + fadeOut(tween(Motion.FADE_OUT_MS + 60)),
+        ) {
             BubbleBar(
-                currentRoute = route,
-                onSelect = { nav.switchTab(it) },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                currentRoute = if (onTab) route else lastTabRoute,
+                onSelect = { app.spent.ui.Haptics.tap(view); nav.switchTab(it) },
+                modifier = Modifier.offset { IntOffset(0, navHide.roundToInt()) },
             )
         }
     }
@@ -222,12 +358,13 @@ fun MainShell(container: AppContainer) {
 
 /** The round + button that opens "New transaction", floating above the bottom bar. */
 @Composable
-private fun AddButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun AddButton(onClick: () -> Unit, modifier: Modifier = Modifier, hideOffset: () -> Float = { 0f }) {
     val c = Spent.colors
     Box(
         modifier
             .navigationBarsPadding()
-            .padding(end = 20.dp, bottom = 92.dp)
+            .padding(end = 16.dp, bottom = 92.dp)
+            .offset { IntOffset(0, hideOffset().roundToInt()) }
             .size(58.dp)
             .shadow(12.dp, CircleShape, ambientColor = c.accent.copy(alpha = 0.35f), spotColor = c.accent.copy(alpha = 0.35f))
             .clip(CircleShape)
@@ -284,13 +421,17 @@ private fun BubbleBar(currentRoute: String?, onSelect: (String) -> Unit, modifie
                 TABS.forEachIndexed { i, tab ->
                     val on = i == selected
                     val tint = androidx.compose.animation.animateColorAsState(if (on) c.textOnAccent else c.textSecondary, tween(260), label = "tabTint").value
+                    val iconScale by animateFloatAsState(if (on) 1.12f else 1f, Motion.springy(), label = "tabIcon")
+                    val labelLift by animateFloatAsState(if (on) 0f else 1f, tween(Motion.FADE_IN_MS, easing = Motion.EmphasizedDecel), label = "tabLabel")
                     Column(
-                        Modifier.weight(1f).fillMaxHeight().pressable({ onSelect(tab.route) }, scaleTo = 0.94f),
+                        Modifier.weight(1f).fillMaxHeight().pressable({ onSelect(tab.route) }, scaleTo = 0.9f),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
-                        LucideIcon(tab.icon, size = 21.dp, tint = tint, strokeWidth = if (on) 2.4f else 2f)
-                        Text(tab.label, color = tint, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
+                        Box(Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale; translationY = -1.5.dp.toPx() * (1f - labelLift) }) {
+                            LucideIcon(tab.icon, size = 21.dp, tint = tint, strokeWidth = if (on) 2.4f else 2f)
+                        }
+                        Text(tab.label, color = tint, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = 1f - 0.25f * labelLift })
                     }
                 }
             }

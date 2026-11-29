@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Spent.</string>
+    <string name="shortcut_add_expense">Add expense</string>
+    <string name="shortcut_add_income">Add income</string>
+    <string name="shortcut_transactions">Transactions</string>
+    <string name="tile_add_expense">Add expense</string>
+    <string name="widget_add_expense">Add expense</string>
+    <string name="widget_description">Add an expense in one tap</string>
+    <string name="channel_alerts">Alerts</string>
+    <string name="channel_alerts_description">Bills due, budgets near a limit, goals, loans and holidays</string>
 </resources>

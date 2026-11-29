@@ -1,32 +1,28 @@
 package app.spent.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.text.style.TextOverflow
-import app.spent.ui.components.BackHeader
-import app.spent.ui.components.LucideIcon
-import app.spent.ui.components.SpentSheet
-import app.spent.ui.components.pressable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,51 +33,91 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.spent.AppContainer
 import app.spent.data.Category
-import app.spent.data.SWATCH_IDS
+import app.spent.data.dateShort
 import app.spent.data.formatMoney
+import app.spent.ui.components.BackHeader
+import app.spent.ui.components.ChipFlow
 import app.spent.ui.components.EmptyState
 import app.spent.ui.components.FormSheet
 import app.spent.ui.components.IconChip
 import app.spent.ui.components.IconPicker
+import app.spent.ui.components.LucideIcon
 import app.spent.ui.components.PillField
 import app.spent.ui.components.PrimaryButton
 import app.spent.ui.components.SecondaryButton
-import app.spent.ui.components.SectionLabel
 import app.spent.ui.components.Segmented
+import app.spent.ui.components.SectionLabel
+import app.spent.ui.components.SelectChip
+import app.spent.ui.components.SelectField
 import app.spent.ui.components.Skeleton
+import app.spent.ui.components.SpentSheet
 import app.spent.ui.components.SquareIconButton
-import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.SwatchPicker
+import app.spent.ui.components.pressable
 import app.spent.ui.theme.Spent
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
-private val CATEGORY_ICONS = listOf(
-    "shopping-cart", "utensils", "coffee", "car", "bus", "fuel", "house", "zap", "wifi", "phone", "heart-pulse", "graduation-cap",
-    "gift", "plane", "shirt", "film", "gamepad-2", "dumbbell", "briefcase", "banknote", "piggy-bank", "baby", "paw-print", "wrench",
+// A first screen of the most useful icons for each kind (the website's lists).
+private val EXPENSE_ICONS = listOf(
+    "shopping-cart", "utensils", "coffee", "car-front", "bus-front", "train-front", "bike", "fuel", "house", "zap",
+    "heart-pulse", "graduation-cap", "gift", "hand-heart", "banknote-arrow-down", "users-round", "plane", "tag",
 )
+private val INCOME_ICONS = listOf("briefcase", "laptop", "banknote", "wallet", "trending-up", "coins", "hand-coins", "landmark", "piggy-bank", "gift", "building-2", "tag")
+private val CATEGORY_COLORS = listOf("emerald", "blue", "amber", "violet", "rose", "teal", "slate")
+
+private fun JsonObject.str(key: String): String? = (this[key] as? JsonPrimitive)?.content?.takeIf { it != "null" }
+private fun JsonObject.long(key: String): Long = str(key)?.toDoubleOrNull()?.toLong() ?: 0L
 
 @Composable
-fun CategoriesScreen(container: AppContainer, onBack: () -> Unit) {
+fun CategoriesScreen(container: AppContainer, onSeeAll: ((Category) -> Unit)? = null, onBack: () -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) { container.repo.categories.start() }
     val state by container.repo.categories.state.collectAsStateWithLifecycle()
     val data = state.data
     var type by remember { mutableStateOf("EXPENSE") }
     var editing by remember { mutableStateOf<Category?>(null) }
+    var detail by remember { mutableStateOf<Category?>(null) }
     var addingParent by remember { mutableStateOf<String?>(null) }
     var adding by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(setOf<String>()) }
     var showArchived by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<Category?>(null) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var merging by remember { mutableStateOf<Category?>(null) }
+    var suggesting by remember { mutableStateOf(false) }
+    var busyId by remember { mutableStateOf<String?>(null) }
     val currency = container.userCurrency()
+
+    fun run(cat: Category, success: String? = null, task: suspend () -> String?) {
+        busyId = cat.id
+        scope.launch {
+            val problem = task()
+            busyId = null
+            if (problem != null) toast(context, problem) else if (success != null) toast(context, success)
+        }
+    }
+
+    fun archive(cat: Category, archive: Boolean) = run(cat, if (archive) "\"${cat.name}\" archived" else "\"${cat.name}\" restored") { container.repo.act("setCategoryArchivedAction", cat.id, archive) }
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item(key = "head") { BackHeader("Categories", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) { SquareIconButton("plus", "New category", { adding = true }, filled = true) } }
@@ -105,7 +141,7 @@ fun CategoriesScreen(container: AppContainer, onBack: () -> Unit) {
                             val open = cat.id in expanded
                             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).animateContentSize()) {
                                 Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Row(Modifier.weight(1f).pressable({ editing = cat }, scaleTo = 0.99f).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    Row(Modifier.weight(1f).pressable({ detail = cat }, scaleTo = 0.99f).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                         IconChip(cat.icon, cat.color, size = 52.dp, flat = true)
                                         Column(Modifier.weight(1f)) {
                                             Text(cat.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -119,20 +155,34 @@ fun CategoriesScreen(container: AppContainer, onBack: () -> Unit) {
                                             LucideIcon("chevron-down", size = 20.dp, tint = c.textSecondary, modifier = Modifier.rotate(turn))
                                         }
                                     }
-                                    CategoryMenu(cat, onEdit = { editing = cat }, onAddSub = { addingParent = cat.id }, onArchive = { scope.launch { val p = container.repo.act("setCategoryArchivedAction", cat.id, true); if (p != null) message = p } }, onDelete = { deleting = cat })
+                                    CategoryMenu(
+                                        cat, topLevel, busyId == cat.id,
+                                        onEdit = { editing = cat },
+                                        onMove = { dir -> run(cat) { container.repo.act("moveCategoryAction", cat.id, dir) } },
+                                        onMerge = { merging = cat },
+                                        onArchive = { archive(cat, true) },
+                                        onDelete = { deleting = cat },
+                                    )
                                 }
                                 if (open) {
                                     Column(Modifier.padding(start = 76.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         kids.forEach { kid ->
                                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                Row(Modifier.weight(1f).pressable({ editing = kid }, scaleTo = 0.99f).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                                Row(Modifier.weight(1f).pressable({ detail = kid }, scaleTo = 0.99f).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                                     IconChip(kid.icon, kid.color, size = 32.dp, flat = true)
                                                     Column(Modifier.weight(1f)) {
                                                         Text(kid.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                                         Text("${formatMoney(data.monthTotals[kid.id] ?: 0L, currency, 0)} this month", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
                                                     }
                                                 }
-                                                CategoryMenu(kid, onEdit = { editing = kid }, onAddSub = null, onArchive = { scope.launch { val p = container.repo.act("setCategoryArchivedAction", kid.id, true); if (p != null) message = p } }, onDelete = { deleting = kid })
+                                                CategoryMenu(
+                                                    kid, kids, busyId == kid.id,
+                                                    onEdit = { editing = kid },
+                                                    onMove = { dir -> run(kid) { container.repo.act("moveCategoryAction", kid.id, dir) } },
+                                                    onMerge = { merging = kid },
+                                                    onArchive = { archive(kid, true) },
+                                                    onDelete = { deleting = kid },
+                                                )
                                             }
                                         }
                                         Box(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(14.dp)).dashedBorder(c.accentBorder, 14.dp).pressable({ addingParent = cat.id }, scaleTo = 0.98f), contentAlignment = Alignment.Center) {
@@ -143,6 +193,16 @@ fun CategoriesScreen(container: AppContainer, onBack: () -> Unit) {
                             }
                         }
                     }
+                }
+            }
+            item(key = "suggest") {
+                Row(
+                    Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.accentSubtle).pressable({ suggesting = true }, scaleTo = 0.98f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                ) {
+                    LucideIcon("sparkles", size = 18.dp, tint = c.accentHover)
+                    Text("Add suggested categories", color = c.accentHover, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
                 }
             }
             if (archived.isNotEmpty()) item(key = "archived") {
@@ -156,7 +216,7 @@ fun CategoriesScreen(container: AppContainer, onBack: () -> Unit) {
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 IconChip(cat.icon, cat.color, size = 40.dp, flat = true)
                                 Text(cat.name, color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Row(Modifier.height(36.dp).clip(CircleShape).background(c.surface).pressable({ scope.launch { val p = container.repo.act("setCategoryArchivedAction", cat.id, false); if (p != null) message = p } }, scaleTo = 0.95f).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.height(36.dp).clip(CircleShape).background(c.surface).pressable({ archive(cat, false) }, scaleTo = 0.95f).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     LucideIcon("archive-restore", size = 14.dp, tint = c.accentHover, strokeWidth = 2.25f)
                                     Text("Restore", color = c.accentHover, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -165,102 +225,434 @@ fun CategoriesScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                 }
             }
-            if (message != null) item(key = "msg") { Text(message!!, color = c.expense, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 24.dp)) }
-        }
-    }
-    editing?.let { cat -> CategoryFormSheet(container, cat, type, null, onClose = { editing = null }, onSaved = { editing = null }) }
-    if (adding) CategoryFormSheet(container, null, type, null, onClose = { adding = false }, onSaved = { adding = false })
-    addingParent?.let { id -> CategoryFormSheet(container, null, type, id, onClose = { addingParent = null }, onSaved = { addingParent = null }) }
-    deleting?.let { cat ->
-        SpentSheet(onDismiss = { deleting = null }) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Delete \"${cat.name}\"?", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
-                Text("If it has transactions it is archived instead.", color = c.textSecondary, fontSize = 14.sp)
-                SecondaryButton("Delete", { scope.launch { val p = container.repo.act("deleteCategoryAction", cat.id); deleting = null; if (p != null) message = p } }, Modifier.fillMaxWidth(), destructive = true)
-                SecondaryButton("Cancel", { deleting = null }, Modifier.fillMaxWidth())
+            item(key = "note") {
+                Text("Archived categories keep your history and are hidden from pickers.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp))
             }
         }
+    }
+
+    val all = data?.categories.orEmpty()
+    editing?.let { cat -> CategoryFormSheet(container, cat, type, null, all, onClose = { editing = null }, onSaved = { editing = null }) }
+    if (adding) CategoryFormSheet(container, null, type, null, all, onClose = { adding = false }, onSaved = { adding = false })
+    addingParent?.let { id -> CategoryFormSheet(container, null, type, id, all, onClose = { addingParent = null }, onSaved = { addingParent = null }) }
+    detail?.let { cat ->
+        // Read the live row, so archive and restore show right away.
+        val live = all.firstOrNull { it.id == cat.id } ?: cat
+        CategoryDetailSheet(
+            container, live, all, currency,
+            onClose = { detail = null },
+            onEdit = { editing = live; detail = null },
+            onMerge = { merging = live; detail = null },
+            onToggleArchive = { archive(live, !live.isArchived); detail = null },
+            onSeeAll = onSeeAll?.let { f -> { f(live); detail = null } },
+        )
+    }
+    merging?.let { src -> MergeCategorySheet(container, src, all, onClose = { merging = null }) }
+    if (suggesting) SuggestedCategoriesSheet(container, type, onClose = { suggesting = false })
+    deleting?.let { cat ->
+        ConfirmDialog(
+            "Delete \"${cat.name}\"?",
+            "Used categories are archived, not deleted. Use Merge to move their transactions.",
+            confirmLabel = "Delete",
+            destructive = true,
+            busy = busyId == cat.id,
+            onDismiss = { deleting = null },
+            onConfirm = {
+                busyId = cat.id
+                scope.launch {
+                    val raw = runCatching { container.repo.actRaw("deleteCategoryAction", cat.id) }.getOrNull() as? JsonObject
+                    busyId = null
+                    deleting = null
+                    val err = raw?.str("error")
+                    if (err != null) toast(context, err) else toast(context, if (raw?.str("archived") == "true") "\"${cat.name}\" is in use, so it was archived instead" else "\"${cat.name}\" deleted")
+                }
+            },
+        )
     }
 }
 
 @Composable
-private fun CategoryMenu(cat: Category, onEdit: () -> Unit, onAddSub: (() -> Unit)?, onArchive: () -> Unit, onDelete: () -> Unit) {
+private fun CategoryMenu(cat: Category, siblings: List<Category>, busy: Boolean, onEdit: () -> Unit, onMove: (String) -> Unit, onMerge: () -> Unit, onArchive: () -> Unit, onDelete: () -> Unit) {
     val c = Spent.colors
     var open by remember { mutableStateOf(false) }
+    val index = siblings.indexOfFirst { it.id == cat.id }
     Box {
-        Box(Modifier.size(36.dp).clip(CircleShape).pressable({ open = true }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("ellipsis", size = 18.dp, tint = c.textSecondary) }
+        Box(Modifier.size(36.dp).clip(CircleShape).pressable({ if (!busy) open = true }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon(if (busy) "loader-circle" else "ellipsis", size = 18.dp, tint = c.textSecondary) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.surface) {
             DropdownMenuItem(text = { Text("Edit", color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("pencil", size = 14.dp, tint = c.textPrimary) }, onClick = { open = false; onEdit() })
-            if (onAddSub != null) DropdownMenuItem(text = { Text("Add subcategory", color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("plus", size = 14.dp, tint = c.textPrimary) }, onClick = { open = false; onAddSub() })
+            if (index > 0) DropdownMenuItem(text = { Text("Move up", color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("arrow-up", size = 14.dp, tint = c.textPrimary) }, onClick = { open = false; onMove("up") })
+            if (index >= 0 && index < siblings.size - 1) DropdownMenuItem(text = { Text("Move down", color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("arrow-down", size = 14.dp, tint = c.textPrimary) }, onClick = { open = false; onMove("down") })
+            DropdownMenuItem(text = { Text("Merge into…", color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("git-merge", size = 14.dp, tint = c.textPrimary) }, onClick = { open = false; onMerge() })
             DropdownMenuItem(text = { Text("Archive", color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("archive", size = 14.dp, tint = c.textPrimary) }, onClick = { open = false; onArchive() })
             DropdownMenuItem(text = { Text("Delete", color = c.expense, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("trash-2", size = 14.dp, tint = c.expense) }, onClick = { open = false; onDelete() })
         }
     }
 }
 
+/** Create or edit a category (web category-form.tsx). */
 @Composable
-private fun CategoryFormSheet(container: AppContainer, editing: Category?, defaultType: String, parentId: String?, onClose: () -> Unit, onSaved: () -> Unit) {
+private fun CategoryFormSheet(container: AppContainer, editing: Category?, defaultType: String, presetParent: String?, all: List<Category>, onClose: () -> Unit, onSaved: () -> Unit) {
+    val c = Spent.colors
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var name by remember { mutableStateOf(editing?.name ?: "") }
     var type by remember { mutableStateOf(editing?.type ?: defaultType) }
     var icon by remember { mutableStateOf(editing?.icon ?: "tag") }
-    var color by remember { mutableStateOf(editing?.color ?: "emerald") }
+    var color by remember { mutableStateOf(editing?.color ?: "slate") }
+    var parentId by remember { mutableStateOf(editing?.parentId ?: presetParent ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    val editingHasChildren = editing != null && all.any { it.parentId == editing.id && !it.isArchived }
+    val parentOptions = all.filter { !it.isArchived && it.type == type && it.parentId == null && it.id != editing?.id }
+    val baseIcons = if (type == "INCOME") INCOME_ICONS else EXPENSE_ICONS
+    val iconChoices = if (icon in baseIcons) baseIcons else listOf(icon) + baseIcons
+    val colorChoices = if (color in CATEGORY_COLORS) CATEGORY_COLORS else listOf(color) + CATEGORY_COLORS
+
+    fun save() {
+        error = null
+        if (name.isBlank()) {
+            error = "Name is required"
+            return
+        }
+        val payload = buildMap<String, Any?> {
+            put("name", name.trim())
+            put("type", type)
+            put("icon", icon)
+            put("color", color)
+            if (parentId.isNotEmpty()) put("parentId", parentId)
+        }
+        saving = true
+        scope.launch {
+            val problem = if (editing != null) container.repo.act("updateCategoryAction", editing.id, payload) else container.repo.act("createCategoryAction", payload)
+            saving = false
+            if (problem != null) {
+                error = problem
+            } else {
+                toast(context, if (editing != null) "Category updated" else "Category added")
+                onSaved()
+            }
+        }
+    }
 
     FormSheet(
-        if (editing != null) "Edit category" else if (parentId != null) "New subcategory" else "New category",
+        if (editing != null) "Edit category" else "Add category",
         onClose,
-        onSave = {
-            error = null
-            if (name.isBlank()) return@FormSheet run { error = "Name is required" }
-            val payload = mutableMapOf<String, Any?>("name" to name.trim(), "type" to type, "icon" to icon, "color" to color).also { if (parentId != null) it["parentId"] = parentId }
-            saving = true
-            scope.launch {
-                val problem = if (editing != null) container.repo.act("updateCategoryAction", editing.id, payload) else container.repo.act("createCategoryAction", payload)
-                saving = false
-                if (problem != null) error = problem else onSaved()
-            }
-        },
+        ::save,
+        saveLabel = if (editing != null) "Save changes" else "Add category",
         saving = saving,
         error = error,
-        extraActions = if (editing != null) {
-            {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton(
-                        if (editing.isArchived) "Restore" else "Archive",
-                        {
-                            scope.launch {
-                                val problem = container.repo.act("setCategoryArchivedAction", editing.id, !editing.isArchived)
-                                if (problem != null) error = problem else onSaved()
-                            }
-                        },
-                        Modifier.weight(1f),
-                        icon = "archive",
-                    )
-                    SecondaryButton(
-                        "Delete",
-                        {
-                            scope.launch {
-                                val problem = container.repo.act("deleteCategoryAction", editing.id)
-                                if (problem != null) error = problem else onSaved()
-                            }
-                        },
-                        Modifier.weight(1f),
-                        icon = "trash-2",
-                        destructive = true,
+    ) {
+        Segmented(listOf("EXPENSE" to "Expense", "INCOME" to "Income"), type, { type = it; parentId = "" })
+        PillField("Name", name, { name = it }, placeholder = "e.g. Groceries")
+        if (editingHasChildren) {
+            Text("Has subcategories, so it can't be nested.", color = c.textMuted, fontSize = 12.sp, lineHeight = 16.sp)
+        } else if (parentOptions.isNotEmpty()) {
+            SelectField(
+                "Parent category",
+                if (parentId.isEmpty()) "None (top level)" else parentOptions.firstOrNull { it.id == parentId }?.name,
+                listOf("" to "None (top level)") + parentOptions.map { it.id to it.name },
+                { parentId = it },
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Icon", Modifier.padding(start = 4.dp))
+            IconPicker(icon, iconChoices, color) { icon = it }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Colour", Modifier.padding(start = 4.dp))
+            SwatchPicker(color, colorChoices) { color = it }
+        }
+    }
+}
+
+private class Insights(
+    val currency: String,
+    val thisMonth: Long,
+    val lastMonth: Long,
+    val months: List<Pair<String, Long>>,
+    val transactionCount: Int,
+    val budgets: List<InsightBudget>,
+    val recent: List<InsightTx>,
+)
+
+private class InsightBudget(val id: String, val name: String, val spent: Long, val limit: Long, val percent: Double)
+private class InsightTx(val id: String, val title: String, val amount: Long, val currency: String, val date: String, val account: String)
+
+/** What a category is doing (web category-detail.tsx): this month against last, six months, budgets, recent, actions. */
+@Composable
+private fun CategoryDetailSheet(
+    container: AppContainer,
+    category: Category,
+    all: List<Category>,
+    currency: String,
+    onClose: () -> Unit,
+    onEdit: () -> Unit,
+    onMerge: () -> Unit,
+    onToggleArchive: () -> Unit,
+    onSeeAll: (() -> Unit)?,
+) {
+    val c = Spent.colors
+    var insights by remember { mutableStateOf<Insights?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(category.id) {
+        insights = null
+        failed = false
+        val parsed = runCatching {
+            val raw = container.api.query("categoryInsights", buildJsonObject { put("id", category.id) }) as JsonObject
+            if (raw.str("error") != null) return@runCatching null
+            Insights(
+                raw.str("currency") ?: currency,
+                raw.long("thisMonth"),
+                raw.long("lastMonth"),
+                (raw["months"] as? JsonArray).orEmpty().map { (it as JsonObject).let { m -> (m.str("label") ?: "") to m.long("amount") } },
+                raw.long("transactionCount").toInt(),
+                (raw["budgets"] as? JsonArray).orEmpty().map { (it as JsonObject).let { b -> InsightBudget(b.str("id") ?: "", b.str("name") ?: "", b.long("spent"), b.long("limit"), b.str("percent")?.toDoubleOrNull() ?: 0.0) } },
+                (raw["recent"] as? JsonArray).orEmpty().map { (it as JsonObject).let { t -> InsightTx(t.str("id") ?: "", t.str("title") ?: "", t.long("amount"), t.str("currency") ?: currency, t.str("date") ?: "", t.str("account") ?: "") } },
+            )
+        }.getOrNull()
+        if (parsed == null) failed = true else insights = parsed
+    }
+    val isExpense = category.type == "EXPENSE"
+    val kids = all.filter { it.parentId == category.id && !it.isArchived }
+    val parentName = category.parentId?.let { pid -> all.firstOrNull { it.id == pid }?.name }
+    val ins = insights
+    val delta = if (ins != null && ins.lastMonth > 0) Math.round((ins.thisMonth - ins.lastMonth).toDouble() / ins.lastMonth * 100).toInt() else null
+    val deltaGood = delta?.let { if (isExpense) it <= 0 else it >= 0 }
+    val chart5 = if (c.isDark) androidx.compose.ui.graphics.Color(0xFF5A6E60) else androidx.compose.ui.graphics.Color(0xFFB9C8BC)
+
+    SpentSheet(onDismiss = onClose) {
+        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                IconChip(category.icon, category.color, size = 52.dp)
+                Column(Modifier.weight(1f)) {
+                    Text(category.name, color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        (if (isExpense) "Expense" else "Income") + (if (parentName != null) " · in $parentName" else "") + (if (kids.isNotEmpty()) " · ${kids.size} subcategories" else "") + (if (category.isArchived) " · Archived" else ""),
+                        color = c.textSecondary,
+                        fontSize = 13.sp,
                     )
                 }
             }
+
+            if (failed) {
+                Text("Could not load this category's numbers. Try again in a moment.", color = c.expense, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.expenseSubtle).padding(horizontal = 16.dp, vertical = 12.dp))
+            } else if (ins == null) {
+                Skeleton(Modifier.fillMaxWidth().height(96.dp))
+                Skeleton(Modifier.fillMaxWidth().height(128.dp))
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("This month", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(formatMoney(ins.thisMonth, ins.currency, 0), color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, modifier = Modifier.padding(top = 4.dp))
+                        if (delta != null) {
+                            Text(
+                                (if (delta > 0) "+" else "") + "$delta% vs last month",
+                                color = if (deltaGood == true) c.accentHover else c.warning,
+                                fontSize = 11.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(top = 6.dp).clip(CircleShape).background(if (deltaGood == true) c.accentSubtle else c.warningSubtle).padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("Last month", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(formatMoney(ins.lastMonth, ins.currency, 0), color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Text("Last 6 months", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    val maxMonth = maxOf(1L, ins.months.maxOfOrNull { it.second } ?: 1L)
+                    Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+                        ins.months.forEachIndexed { i, (label, amount) ->
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Box(
+                                    Modifier.fillMaxWidth().height(maxOf(4f, amount.toFloat() / maxMonth * 72f).dp)
+                                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
+                                        .background(if (i == ins.months.size - 1) c.accent else chart5),
+                                )
+                                Text(label, color = c.textSecondary, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                if (ins.budgets.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                        Text("Budgets covering this", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            ins.budgets.forEach { b ->
+                                val over = b.percent > 100
+                                Column {
+                                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        Text(b.name, color = if (over) c.expense else c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                        Text("${formatMoney(b.spent, ins.currency, 0)} of ${formatMoney(b.limit, ins.currency, 0)}", color = if (over) c.expense else c.textSecondary, fontSize = 14.sp, fontWeight = if (over) FontWeight.SemiBold else FontWeight.Normal)
+                                    }
+                                    ProgressBar((minOf(100.0, b.percent) / 100).toFloat(), over = over)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column {
+                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                        SectionLabel("Recent")
+                        if (ins.transactionCount > 0 && onSeeAll != null) {
+                            Row(Modifier.pressable(onSeeAll, scaleTo = 0.95f), verticalAlignment = Alignment.CenterVertically) {
+                                Text("See all ${ins.transactionCount}", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                LucideIcon("chevron-right", size = 14.dp, tint = c.accent, strokeWidth = 2.5f)
+                            }
+                        }
+                    }
+                    if (ins.recent.isEmpty()) {
+                        Text("No transactions in this category yet.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 20.dp))
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            ins.recent.forEach { t ->
+                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(t.title, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${t.date.dateShort()} · ${t.account}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+                                    }
+                                    Text(formatMoney(t.amount, t.currency), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (kids.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel("Subcategories")
+                    ChipFlow {
+                        kids.forEach { s -> Text(s.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(c.surface2).padding(horizontal = 14.dp, vertical = 8.dp)) }
+                    }
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton("Edit", onEdit, Modifier.weight(1f), icon = "pencil")
+                SecondaryButton("Merge", onMerge, Modifier.weight(1f), icon = "git-merge")
+                SecondaryButton(if (category.isArchived) "Restore" else "Archive", onToggleArchive, Modifier.weight(1f), icon = if (category.isArchived) "archive-restore" else "archive")
+            }
+        }
+    }
+}
+
+/** "Merge into...": folds this category into another (web merge-category-sheet.tsx). */
+@Composable
+private fun MergeCategorySheet(container: AppContainer, source: Category, all: List<Category>, onClose: () -> Unit) {
+    val c = Spent.colors
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var targetId by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val hasChildren = all.any { it.parentId == source.id && !it.isArchived }
+    // A parent's subcategories need a top-level home, so only top-level targets are offered for it.
+    val options = all.filter { it.type == source.type && !it.isArchived && it.id != source.id && it.parentId != source.id && (!hasChildren || it.parentId == null) }
+    val label = { cat: Category -> cat.parentId?.let { pid -> all.firstOrNull { it.id == pid }?.name }?.let { "$it › ${cat.name}" } ?: cat.name }
+    val target = options.firstOrNull { it.id == targetId }
+
+    DetailSheet("Merge category", onClose) {
+        val bold = SpanStyle(color = c.textPrimary, fontWeight = FontWeight.Bold)
+        Text(
+            buildAnnotatedString {
+                append("Everything filed under ")
+                withStyle(bold) { append(source.name) }
+                append(" (transactions, recurring bills and budgets) moves to the category you pick, and ")
+                withStyle(bold) { append(source.name) }
+                append(" is removed. This can't be undone.")
+            },
+            color = c.textSecondary,
+            fontSize = 14.sp,
+            lineHeight = 19.sp,
+        )
+        SelectField("Merge into", target?.let(label), options.map { it.id to label(it) }, { targetId = it }, placeholder = "Choose a category")
+        PrimaryButton(
+            if (target != null) "Merge into ${target.name}" else "Merge",
+            {
+                busy = true
+                scope.launch {
+                    val raw = runCatching { container.repo.actRaw("mergeCategoryAction", source.id, targetId) }.getOrNull() as? JsonObject
+                    busy = false
+                    val err = raw?.str("error")
+                    if (err != null) {
+                        toast(context, err)
+                    } else {
+                        val moved = raw?.long("moved") ?: 0L
+                        toast(context, "Merged \"${source.name}\" into \"${target?.name}\"" + if (moved > 0) " ($moved transaction${if (moved == 1L) "" else "s"} moved)" else "")
+                        onClose()
+                    }
+                }
+            },
+            Modifier.fillMaxWidth(),
+            loading = busy,
+            enabled = target != null,
+        )
+    }
+}
+
+private class Suggested(val key: String, val type: String, val name: String, val parent: String?)
+
+/** The standard categories the person does not have yet (web suggested-categories-sheet.tsx). */
+@Composable
+private fun SuggestedCategoriesSheet(container: AppContainer, type: String, onClose: () -> Unit) {
+    val c = Spent.colors
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var items by remember { mutableStateOf<List<Suggested>?>(null) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var adding by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        items = runCatching {
+            (container.api.query("suggestedCategories") as JsonArray).map { (it as JsonObject).let { o -> Suggested(o.str("key") ?: "", o.str("type") ?: "", o.str("name") ?: "", o.str("parent")) } }
+        }.getOrNull() ?: emptyList()
+    }
+    val visible = items.orEmpty().filter { it.type == type }
+    val groups = listOf("Main categories" to visible.filter { it.parent == null }, "Subcategories" to visible.filter { it.parent != null }).filter { it.second.isNotEmpty() }
+    val chosen = visible.filter { it.key in selected }
+
+    DetailSheet("Suggested categories", onClose) {
+        Text("Standard ${if (type == "EXPENSE") "expense" else "income"} categories you do not have yet. Tap the ones you want.", color = c.textSecondary, fontSize = 14.sp, lineHeight = 19.sp)
+        if (items == null) {
+            Skeleton(Modifier.fillMaxWidth().height(128.dp))
+        } else if (visible.isEmpty()) {
+            Text("You already have every suggested category.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 24.dp))
         } else {
-            null
-        },
-    ) {
-        if (editing == null && parentId == null) Segmented(listOf("EXPENSE" to "Expense", "INCOME" to "Income"), type, { type = it })
-        PillField("Name", name, { name = it }, placeholder = "e.g. Groceries")
-        SectionLabel("Icon")
-        IconPicker(icon, CATEGORY_ICONS, color) { icon = it }
-        SectionLabel("Colour")
-        SwatchPicker(color, SWATCH_IDS) { color = it }
+            groups.forEach { (label, list) ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel(label)
+                    ChipFlow {
+                        list.forEach { s ->
+                            SelectChip(if (s.parent != null) "${s.parent} › ${s.name}" else s.name, s.key in selected, { selected = if (s.key in selected) selected - s.key else selected + s.key })
+                        }
+                    }
+                }
+            }
+        }
+        PrimaryButton(
+            if (chosen.isEmpty()) "Choose categories to add" else "Add ${chosen.size} categor${if (chosen.size == 1) "y" else "ies"}",
+            {
+                adding = true
+                scope.launch {
+                    val raw = runCatching { container.repo.actRaw("addSuggestedCategoriesAction", chosen.map { it.key }) }.getOrNull() as? JsonObject
+                    adding = false
+                    val err = raw?.str("error")
+                    if (err != null) {
+                        toast(context, err)
+                    } else {
+                        val n = raw?.long("added") ?: 0L
+                        toast(context, "Added $n categor${if (n == 1L) "y" else "ies"}")
+                        onClose()
+                    }
+                }
+            },
+            Modifier.fillMaxWidth(),
+            loading = adding,
+            enabled = chosen.isNotEmpty(),
+        )
     }
 }

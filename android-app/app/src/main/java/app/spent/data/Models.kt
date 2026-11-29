@@ -97,6 +97,12 @@ data class TxLoan(
 )
 
 @Serializable
+data class SplitGroupRef(val id: String, val name: String = "")
+
+@Serializable
+data class SplitExpenseRef(val deletedAt: String? = null, val group: SplitGroupRef? = null)
+
+@Serializable
 data class Transaction(
     val id: String,
     val accountId: String,
@@ -119,6 +125,8 @@ data class Transaction(
     val tags: List<TagLink> = emptyList(),
     val loan: TxLoan? = null,
     val loanPayments: List<LoanPaymentRow> = emptyList(),
+    /** Set when this payment is part of a shared (split) expense in a group. */
+    val splitExpense: SplitExpenseRef? = null,
     /** Only on the single-transaction query: loans this payment paid (for editing). */
     val paidLoans: List<LoanSummary> = emptyList(),
 )

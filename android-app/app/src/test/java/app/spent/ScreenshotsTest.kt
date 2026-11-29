@@ -135,5 +135,6 @@ class ScreenshotsTest {
     @Test fun backup() = stack("backup") { BackupScreen(it) {} }
     @Test fun loans() = stack("loans") { app.spent.ui.screens.LoansScreen(it, {}) {} }
     @Test fun contact() = stack("contact") { app.spent.ui.screens.ContactScreen(it) {} }
+    @Test fun addSheet() = stack("add") { app.spent.ui.screens.TransactionFormSheet(it, null, "EXPENSE", {}, {}) }
     @Test fun notifications() = stack("notifications") { NotificationsScreen(it) {} }
 }

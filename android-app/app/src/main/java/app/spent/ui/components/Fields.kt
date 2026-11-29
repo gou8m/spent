@@ -64,7 +64,7 @@ fun PillField(
         Row(
             Modifier
                 .fillMaxWidth()
-                .height(if (singleLine) 56.dp else 96.dp)
+                .height(if (singleLine) 52.dp else 96.dp)
                 .background(if (focused) c.surface else c.surface2, RoundedCornerShape(18.dp))
                 .border(2.dp, if (error != null) c.expense else if (focused) c.accent else Color.Transparent, RoundedCornerShape(18.dp))
                 .padding(horizontal = 18.dp),

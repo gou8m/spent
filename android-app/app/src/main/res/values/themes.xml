@@ -3,7 +3,8 @@
     <!-- The window the system shows while the app starts; Compose then draws the real theme. -->
     <style name="Theme.Spent.Starting" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_dot_animated</item>
+        <item name="windowSplashScreenAnimationDuration">500</item>
         <item name="postSplashScreenTheme">@style/Theme.Spent</item>
     </style>
 

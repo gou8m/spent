@@ -215,8 +215,26 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
+/** The Transactions tab: Timeline, People and Groups are three views of it (the website's PartyTabs). */
 @Composable
-fun TransactionsScreen(container: AppContainer, refreshKey: Int, onBack: () -> Unit, onOpenTransaction: (String) -> Unit) {
+fun TransactionsScreen(
+    container: AppContainer,
+    refreshKey: Int,
+    onBack: () -> Unit,
+    onOpenParty: (String) -> Unit = {},
+    onOpenGroup: (String) -> Unit = {},
+    onOpenTransaction: (String) -> Unit,
+) {
+    var view by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("timeline") }
+    when (view) {
+        "people" -> PeopleListScreen(container, onBack, onView = { view = it }, onOpenParty = onOpenParty)
+        "groups" -> GroupsListScreen(container, onBack, onView = { view = it }, onOpenGroup = onOpenGroup)
+        else -> TimelineScreen(container, refreshKey, onBack, onView = { view = it }, onOpenTransaction = onOpenTransaction)
+    }
+}
+
+@Composable
+private fun TimelineScreen(container: AppContainer, refreshKey: Int, onBack: () -> Unit, onView: (String) -> Unit, onOpenTransaction: (String) -> Unit) {
     val c = Spent.colors
     val vm: TransactionsViewModel = viewModel(factory = object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -244,6 +262,7 @@ fun TransactionsScreen(container: AppContainer, refreshKey: Int, onBack: () -> U
             Column(Modifier.statusBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 BackHeader("Transactions", onBack, Modifier.padding(top = 20.dp))
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PartyTabs("timeline", onView)
                     PendingBanner(container)
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                         SearchBar(ui.search, vm::setSearch, Modifier.weight(1f))

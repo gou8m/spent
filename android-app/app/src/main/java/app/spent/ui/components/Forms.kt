@@ -47,7 +47,7 @@ fun FormSheet(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(title, color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                SheetTitleRow(title, onClose)
                 content()
                 Box(Modifier.height(4.dp))
             }
@@ -127,4 +127,14 @@ fun NavRow(icon: String, label: String, onClick: () -> Unit, value: String? = nu
 @Composable
 fun RowDivider(inset: androidx.compose.ui.unit.Dp = 0.dp) {
     Box(Modifier.fillMaxWidth().padding(start = inset).height(1.dp).background(Spent.colors.divider))
+}
+
+/** The website sheet header: the title (20sp, truncated) and a 44dp close button. */
+@Composable
+fun SheetTitleRow(title: String, onClose: () -> Unit) {
+    val c = Spent.colors
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(title, color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        SquareIconButton("x", "Close", onClose)
+    }
 }

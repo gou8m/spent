@@ -1,5 +1,7 @@
 package app.spent.ui.screens
 
+import app.spent.data.fmtLong
+import app.spent.ui.components.Segmented
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -418,35 +420,54 @@ private fun BudgetDetail(container: AppContainer, b: Budget, currency: String, o
     }
 }
 
+/** Create or edit a budget (web budget-form.tsx). */
 @Composable
 fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Unit, onSaved: () -> Unit) {
+    val c = Spent.colors
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val boot = bootstrapData(container)
     val currency = container.userCurrency()
     val categories = boot?.expenseCategories.orEmpty().filter { !it.isArchived }
+    // Each parent sits directly before its own sub-categories, as on the website.
+    val grouped = remember(categories) {
+        val kids = categories.filter { it.parentId != null }.groupBy { it.parentId }.mapValues { e -> e.value.sortedBy { it.name.lowercase() } }
+        categories.filter { it.parentId == null }.sortedBy { it.name.lowercase() }.flatMap { listOf(it) + (kids[it.id] ?: emptyList()) }
+    }
     var name by remember { mutableStateOf(editing?.name ?: "") }
     var amount by remember { mutableStateOf(editing?.let { plainAmount(it.amount, currency) } ?: "") }
     var period by remember { mutableStateOf(editing?.period ?: "MONTHLY") }
-    var start by remember { mutableStateOf(editing?.startDate?.takeIf { it.isNotEmpty() }?.toLocalDate() ?: LocalDate.now().withDayOfMonth(1)) }
-    var end by remember { mutableStateOf(editing?.endDate?.toLocalDate() ?: LocalDate.now().plusMonths(1)) }
+    var start by remember { mutableStateOf(editing?.startDate?.takeIf { it.isNotEmpty() }?.toLocalDate() ?: LocalDate.now()) }
+    var end by remember { mutableStateOf<LocalDate?>(editing?.endDate?.toLocalDate()) }
     var rollover by remember { mutableStateOf(editing?.rollover ?: false) }
     var picked by remember { mutableStateOf(editing?.categories?.map { it.categoryId }?.toSet() ?: emptySet()) }
-    var icon by remember { mutableStateOf(editing?.icon ?: "piggy-bank") }
+    var icon by remember { mutableStateOf(editing?.icon ?: "calculator") }
     var color by remember { mutableStateOf(editing?.color ?: "violet") }
+    var nameError by remember { mutableStateOf<String?>(null) }
+    var amountError by remember { mutableStateOf<String?>(null) }
+    var endError by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    var pickStart by remember { mutableStateOf(false) }
+    var pickEnd by remember { mutableStateOf(false) }
+    val iconChoices = if (icon in BUDGET_ICONS) BUDGET_ICONS else listOf(icon) + BUDGET_ICONS
 
     fun save() {
         error = null
-        if (name.isBlank()) return run { error = "Name is required" }
+        nameError = null
+        amountError = null
+        endError = null
         val value = amount.toDoubleOrNull() ?: 0.0
-        if (value <= 0) return run { error = "Enter an amount above 0" }
+        if (name.isBlank()) nameError = "Name is required"
+        if (value <= 0) amountError = "Amount must be greater than 0"
+        if (period == "CUSTOM" && end == null) endError = "Custom periods need an end date"
+        if (nameError != null || amountError != null || endError != null) return
         val payload = buildMap<String, Any?> {
             put("name", name.trim())
             put("amount", value)
             put("period", period)
             put("startDate", start.toIsoStart())
-            if (period == "CUSTOM") put("endDate", end.toIsoStart())
+            if (period == "CUSTOM") put("endDate", end?.toIsoStart())
             put("rollover", rollover)
             put("color", color)
             put("icon", icon)
@@ -456,7 +477,12 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
         scope.launch {
             val problem = if (editing != null) container.repo.act("updateBudgetAction", editing.id, payload) else container.repo.act("createBudgetAction", payload)
             saving = false
-            if (problem != null) error = problem else onSaved()
+            if (problem != null) {
+                error = problem
+            } else {
+                toast(context, if (editing != null) "Budget updated" else "Budget created")
+                onSaved()
+            }
         }
     }
 
@@ -464,56 +490,59 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
         if (editing != null) "Edit budget" else "New budget",
         onClose,
         ::save,
+        saveLabel = if (editing != null) "Save changes" else "Create budget",
         saving = saving,
         error = error,
-        extraActions = if (editing != null) {
-            {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SecondaryButton(
-                        if (editing.isArchived) "Restore" else "Archive",
-                        {
-                            scope.launch {
-                                val problem = container.repo.act(if (editing.isArchived) "restoreBudgetAction" else "archiveBudgetAction", editing.id)
-                                if (problem != null) error = problem else onSaved()
-                            }
-                        },
-                        Modifier.weight(1f),
-                        icon = "archive",
-                    )
-                    SecondaryButton(
-                        "Delete",
-                        {
-                            scope.launch {
-                                val problem = container.repo.act("deleteBudgetAction", editing.id)
-                                if (problem != null) error = problem else onSaved()
-                            }
-                        },
-                        Modifier.weight(1f),
-                        icon = "trash-2",
-                        destructive = true,
-                    )
+    ) {
+        IconColorRow(icon, color, iconChoices, { i, col -> icon = i; color = col }) {
+            PillField("Budget name", name, { name = it }, Modifier.weight(1f), placeholder = "e.g. Monthly groceries", error = nameError)
+        }
+        AmountField(amount, { amount = it }, currency, label = "Limit", big = false, error = amountError)
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Period", Modifier.padding(start = 4.dp))
+            Segmented(PERIODS.map { it.first to it.second }, period, { period = it })
+        }
+        if (period == "CUSTOM") {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OptionalDateField("Start date", start, { pickStart = true }, Modifier.weight(1f), null)
+                Column(Modifier.weight(1f)) {
+                    OptionalDateField("End date", end, { pickEnd = true }, Modifier.fillMaxWidth(), endError)
                 }
             }
-        } else {
-            null
-        },
-    ) {
-        PillField("Name", name, { name = it }, placeholder = "e.g. Food and dining")
-        AmountField(amount, { amount = it }, currency, label = "Limit", big = false)
-        SectionLabel("Repeats")
-        ChipFlow { PERIODS.forEach { (v, label) -> SelectChip(label, period == v, { period = v }) } }
-        DateField(if (period == "CUSTOM") "From" else "Starts", start, { start = it })
-        if (period == "CUSTOM") DateField("Until", end, { end = it })
-        ToggleRow("Roll over", "Unused money carries to the next period", rollover, { rollover = it })
-        SectionLabel("Categories (none means all spending)")
-        ChipFlow {
-            categories.forEach { cat ->
-                SelectChip(cat.name, cat.id in picked, { picked = if (cat.id in picked) picked - cat.id else picked + cat.id }, leadingIcon = cat.icon)
-            }
         }
-        SectionLabel("Icon")
-        IconPicker(icon, BUDGET_ICONS, color) { icon = it }
-        SectionLabel("Colour")
-        SwatchPicker(color, SWATCH_IDS) { color = it }
+        if (pickStart) PickDateDialog(start, onPick = { start = it; pickStart = false }, onDismiss = { pickStart = false })
+        if (pickEnd) PickDateDialog(end ?: start, onPick = { end = it; pickEnd = false; endError = null }, onDismiss = { pickEnd = false })
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Categories counted (optional — leave empty to cover all spending)", Modifier.padding(start = 4.dp))
+            if (grouped.isEmpty()) {
+                Text("All spending", color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(start = 4.dp))
+            } else {
+                ChipFlow {
+                    grouped.forEach { cat ->
+                        SelectChip(cat.name, cat.id in picked, { picked = if (cat.id in picked) picked - cat.id else picked + cat.id }, leadingIcon = cat.icon)
+                    }
+                }
+            }
+            Text("Only $currency transactions count.", color = c.textMuted, fontSize = 12.sp, lineHeight = 19.sp, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+        }
+        ToggleCard("Roll over unused amount", "Carry what's left (or overspent) into next period.", rollover) { rollover = it }
+    }
+}
+
+/** A date shown as a pill with a label above it; "Optional" until a date is set. */
+@Composable
+fun OptionalDateField(label: String, value: LocalDate?, onClick: () -> Unit, modifier: Modifier = Modifier, error: String? = null) {
+    val c = Spent.colors
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        SectionLabel(label, Modifier.padding(start = 4.dp))
+        Row(
+            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LucideIcon("calendar", size = 16.dp, tint = c.textSecondary)
+            Text(value?.fmtLong() ?: "Pick a date", color = if (value == null) c.textSecondary else c.textPrimary, fontSize = 14.sp, fontWeight = if (value == null) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1)
+        }
+        if (error != null) Text(error, color = c.expense, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
     }
 }

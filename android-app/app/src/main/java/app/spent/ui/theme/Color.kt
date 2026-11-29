@@ -35,6 +35,8 @@ data class SpentColors(
     val heroText: Color,
     val heroTextSecondary: Color,
     val isDark: Boolean,
+    /** The website's text-muted: equal to secondary in light, a step dimmer in dark. */
+    val textMuted: Color = textSecondary,
 )
 
 val LightSpentColors = SpentColors(
@@ -95,6 +97,7 @@ val DarkSpentColors = SpentColors(
     heroText = Color(0xFFFFFFFF),
     heroTextSecondary = Color(0xC7FFFFFF),
     isDark = true,
+    textMuted = Color(0xFF8A8A8A),
 )
 
 val LocalSpentColors = staticCompositionLocalOf { LightSpentColors }

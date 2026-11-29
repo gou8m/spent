@@ -7,9 +7,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
-/** A transaction saved on the phone while offline, waiting to be sent. `key` makes the send safe to retry. */
+/**
+ * A change saved on the phone while offline, waiting to be sent. `key` makes the send safe to retry.
+ * `action` is the server action (create keeps its single payload object; update and delete keep a JSON array of arguments).
+ */
 @Serializable
-data class PendingTransaction(val key: String, val payload: String, val error: String? = null)
+data class PendingTransaction(val key: String, val payload: String, val error: String? = null, val action: String = "createTransactionAction")
 
 /** The phone's outbox. It survives the app being closed, and is emptied by the repository when a connection is back. */
 class OfflineQueue(context: Context) {
@@ -27,8 +30,8 @@ class OfflineQueue(context: Context) {
     }
 
     @Synchronized
-    fun addWithKey(key: String, payload: String) {
-        save(_items.value + PendingTransaction(key, payload))
+    fun addWithKey(key: String, payload: String, action: String = "createTransactionAction") {
+        save(_items.value + PendingTransaction(key, payload, null, action))
     }
 
     fun newKey(): String = UUID.randomUUID().toString()
