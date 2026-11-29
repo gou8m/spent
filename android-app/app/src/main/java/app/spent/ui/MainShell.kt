@@ -114,6 +114,10 @@ object Routes {
     const val PARTY = "party"
     const val GROUP = "group"
     const val GET_STARTED = "get_started"
+    const val TERMS = "legal_terms"
+    const val PRIVACY = "legal_privacy"
+    const val ACCEPTABLE_USE = "legal_acceptable_use"
+    const val CONTACT_US = "legal_contact_us"
 }
 
 private data class Tab(val route: String, val label: String, val icon: String)
@@ -330,7 +334,28 @@ fun MainShell(container: AppContainer) {
             composable(Routes.PREFERENCES) { PreferencesScreen(container) { nav.popBackStack() } }
             composable(Routes.BACKUP) { BackupScreen(container) { nav.popBackStack() } }
             composable(Routes.GET_STARTED) { app.spent.ui.screens.GetStartedScreen(onDone = { nav.popBackStack() }) }
-            composable(Routes.ABOUT) { AboutScreen { nav.popBackStack() } }
+            composable(Routes.ABOUT) {
+                AboutScreen(onBack = { nav.popBackStack() }, onLegal = { page ->
+                    nav.navigate(when (page) {
+                        app.spent.ui.screens.LegalPage.TERMS -> Routes.TERMS
+                        app.spent.ui.screens.LegalPage.PRIVACY -> Routes.PRIVACY
+                        app.spent.ui.screens.LegalPage.ACCEPTABLE_USE -> Routes.ACCEPTABLE_USE
+                        app.spent.ui.screens.LegalPage.CONTACT -> Routes.CONTACT_US
+                    })
+                })
+            }
+            for ((route, page) in listOf(Routes.TERMS to app.spent.ui.screens.LegalPage.TERMS, Routes.PRIVACY to app.spent.ui.screens.LegalPage.PRIVACY, Routes.ACCEPTABLE_USE to app.spent.ui.screens.LegalPage.ACCEPTABLE_USE, Routes.CONTACT_US to app.spent.ui.screens.LegalPage.CONTACT)) {
+                composable(route) {
+                    app.spent.ui.screens.LegalPageScreen(page, onBack = { nav.popBackStack() }, onOpen = { next ->
+                        nav.navigate(when (next) {
+                            app.spent.ui.screens.LegalPage.TERMS -> Routes.TERMS
+                            app.spent.ui.screens.LegalPage.PRIVACY -> Routes.PRIVACY
+                            app.spent.ui.screens.LegalPage.ACCEPTABLE_USE -> Routes.ACCEPTABLE_USE
+                            app.spent.ui.screens.LegalPage.CONTACT -> Routes.CONTACT_US
+                        }) { launchSingleTop = true }
+                    })
+                }
+            }
             composable(Routes.CATEGORIES) {
                 app.spent.ui.screens.CategoriesScreen(
                     container,

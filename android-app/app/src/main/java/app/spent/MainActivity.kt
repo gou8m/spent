@@ -4,7 +4,19 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import app.spent.ui.screens.LegalPage
+import app.spent.ui.screens.LegalPageScreen
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -85,12 +97,30 @@ private fun Root(container: AppContainer, onUnlock: () -> Unit) {
     val locked by AppLock.locked.collectAsStateWithLifecycle()
     val seen by container.prefs.onboardingSeen.collectAsStateWithLifecycle()
     val signedIn = session is Session.SignedIn
+    var overlay by rememberSaveable { mutableStateOf<String?>(null) }
     // Whoever is already signed in (an update, or a returning person) never sees the first-run slides.
     LaunchedEffect(signedIn) { if (signedIn) container.prefs.setOnboardingSeen() }
     Box(Modifier.fillMaxSize().background(Spent.colors.bg)) {
         Crossfade(targetState = signedIn, animationSpec = tween(300), label = "session") { isIn ->
-            if (isIn) MainShell(container) else if (!seen) GetStartedScreen(onDone = { container.prefs.setOnboardingSeen() }, signedIn = false) else LoginScreen(container)
+            if (isIn) MainShell(container) else if (!seen) GetStartedScreen(onDone = { container.prefs.setOnboardingSeen() }, signedIn = false) else LoginScreen(container, onOpenGetStarted = { overlay = "get_started" }, onOpenLegal = { overlay = it.name })
+        }
+        // In-app overlays opened from the login screen: the how-to guide and the legal pages. Never a browser.
+        var shown by remember { mutableStateOf(overlay) }
+        if (overlay != null) shown = overlay
+        AnimatedVisibility(
+            visible = overlay != null && !signedIn,
+            enter = slideInVertically(tween(300)) { it / 6 } + fadeIn(tween(300)),
+            exit = slideOutVertically(tween(300)) { it / 6 } + fadeOut(tween(300)),
+        ) {
+            val close = { overlay = null }
+            BackHandler(onBack = close)
+            Box(Modifier.fillMaxSize().background(Spent.colors.bg)) {
+                if (shown == "get_started") GetStartedScreen(onDone = close, signedIn = false)
+                else LegalPage.entries.firstOrNull { it.name == shown }
+                    ?.let { LegalPageScreen(it, onBack = close, onOpen = { next -> overlay = next.name }) }
+            }
         }
         if (locked && signedIn) LockScreen(onUnlock)
+        app.spent.ui.screens.SplashOverlay()
     }
 }

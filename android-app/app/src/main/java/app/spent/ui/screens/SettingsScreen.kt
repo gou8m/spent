@@ -82,8 +82,6 @@ import app.spent.ui.theme.Spent
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-private const val SITE = "https://www.spentonline.in"
-
 private fun open(context: android.content.Context, url: String) {
     runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
@@ -713,14 +711,14 @@ private fun ThemeSwitch(theme: String, onPick: (String) -> Unit) {
 }
 
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit, onLegal: (LegalPage) -> Unit = {}) {
     val c = Spent.colors
     val context = LocalContext.current
     val links = listOf(
-        Triple("file-text", "Terms of service", "$SITE/terms"),
-        Triple("shield-check", "Privacy policy", "$SITE/privacy"),
-        Triple("scale", "Acceptable use", "$SITE/acceptable-use"),
-        Triple("mail", "Contact", "$SITE/contact"),
+        Triple("file-text", "Terms of service", LegalPage.TERMS),
+        Triple("shield-check", "Privacy policy", LegalPage.PRIVACY),
+        Triple("scale", "Acceptable use", LegalPage.ACCEPTABLE_USE),
+        Triple("mail", "Contact", LegalPage.CONTACT),
     )
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 160.dp)) {
         BackHeader("About", onBack, Modifier.padding(top = 20.dp))
@@ -734,9 +732,9 @@ fun AboutScreen(onBack: () -> Unit) {
                 Text("Accounts, budgets, goals and bills in one calm place.", color = c.heroTextSecondary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 16.dp))
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                links.forEach { (icon, label, url) ->
+                links.forEach { (icon, label, page) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable({ open(context, url) }, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable({ onLegal(page) }, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {

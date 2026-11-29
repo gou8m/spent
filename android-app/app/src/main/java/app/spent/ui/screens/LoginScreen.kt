@@ -69,7 +69,7 @@ private enum class AuthMode { SIGN_IN, SIGN_UP, FORGOT, SENT }
 
 /** Sign in, create an account, or ask for a password reset link. Account steps use the website's own server rules. */
 @Composable
-fun LoginScreen(container: AppContainer) {
+fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOpenLegal: (LegalPage) -> Unit = {}) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -271,12 +271,6 @@ fun LoginScreen(container: AppContainer) {
                                     Text("Continue with Google", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
                                 }
                             }
-                            val openGetStarted = {
-                                runCatching {
-                                    context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.spentonline.in/get-started")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
-                                }
-                                Unit
-                            }
                             when (m) {
                                 AuthMode.SIGN_IN -> {
                                     Text(
@@ -293,18 +287,29 @@ fun LoginScreen(container: AppContainer) {
                                             withStyle(SpanStyle(color = c.accent, fontWeight = FontWeight.Bold)) { append("See how Spent works") }
                                         },
                                         color = c.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().pressable({ openGetStarted() }, scaleTo = 0.98f),
+                                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().pressable({ onOpenGetStarted() }, scaleTo = 0.98f),
                                     )
                                 }
                                 AuthMode.SIGN_UP -> {
-                                    Text("By creating an account you agree to the Terms and Privacy policy.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp).fillMaxWidth())
+                                    androidx.compose.foundation.layout.FlowRow(
+                                        Modifier.padding(top = 16.dp).fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center,
+                                        verticalArrangement = Arrangement.Center,
+                                    ) {
+                                        val small = androidx.compose.ui.text.TextStyle(fontSize = 12.sp, lineHeight = 16.sp)
+                                        Text("By creating an account you agree to the ", color = c.textSecondary, style = small)
+                                        Text("Terms", color = c.accent, style = small.copy(fontWeight = FontWeight.Bold), modifier = Modifier.pressable({ onOpenLegal(LegalPage.TERMS) }, scaleTo = 0.95f))
+                                        Text(" and ", color = c.textSecondary, style = small)
+                                        Text("Privacy policy", color = c.accent, style = small.copy(fontWeight = FontWeight.Bold), modifier = Modifier.pressable({ onOpenLegal(LegalPage.PRIVACY) }, scaleTo = 0.95f))
+                                        Text(".", color = c.textSecondary, style = small)
+                                    }
                                     Text(
                                         buildAnnotatedString {
                                             append("Not sure how it works? ")
                                             withStyle(SpanStyle(color = c.accent, fontWeight = FontWeight.Bold)) { append("See how Spent works") }
                                         },
                                         color = c.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(top = 16.dp).fillMaxWidth().pressable({ openGetStarted() }, scaleTo = 0.98f),
+                                        modifier = Modifier.padding(top = 16.dp).fillMaxWidth().pressable({ onOpenGetStarted() }, scaleTo = 0.98f),
                                     )
                                 }
                                 else -> Unit

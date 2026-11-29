@@ -131,7 +131,7 @@ class ScreenshotsTest {
     @Test fun categories() = stack("categories") { CategoriesScreen(it) {} }
     @Test fun preferences() = stack("preferences") { PreferencesScreen(it) {} }
     @Test fun profile() = stack("profile") { ProfileScreen(it) {} }
-    @Test fun about() = stack("about") { AboutScreen {} }
+    @Test fun about() = stack("about") { AboutScreen(onBack = {}) }
     @Test fun backup() = stack("backup") { BackupScreen(it) {} }
     @Test fun loans() = stack("loans") { app.spent.ui.screens.LoansScreen(it, {}) {} }
     @Test fun contact() = stack("contact") { app.spent.ui.screens.ContactScreen(it) {} }

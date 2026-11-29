@@ -8,16 +8,25 @@
             android:viewportWidth="288"
             android:viewportHeight="288">
             <group
-                android:name="dot"
+                android:name="tile"
                 android:pivotX="144"
                 android:pivotY="144">
-                <path
-                    android:fillColor="#FFFFFF"
-                    android:pathData="M164,144 A20,20 0 1 1 124,144 A20,20 0 1 1 164,144 Z" />
+                <path android:pathData="M123,96 H165 A27,27 0 0 1 192,123 V165 A27,27 0 0 1 165,192 H123 A27,27 0 0 1 96,165 V123 A27,27 0 0 1 123,96 Z">
+                    <aapt:attr name="android:fillColor">
+                        <gradient
+                            android:startX="96"
+                            android:startY="96"
+                            android:endX="192"
+                            android:endY="192"
+                            android:startColor="#1D6B3A"
+                            android:endColor="#0F3D22"
+                            android:type="linear" />
+                    </aapt:attr>
+                </path>
             </group>
         </vector>
     </aapt:attr>
-    <target android:name="dot">
+    <target android:name="tile">
         <aapt:attr name="android:animation">
             <set>
                 <objectAnimator
