@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,19 +67,18 @@ fun TransactionRow(tx: Transaction, modifier: Modifier = Modifier, balanceAfter:
         else -> 0
     }
     val subtitle = if (transfer) "${tx.account?.name.orEmpty()} → ${tx.transferToAccount?.name.orEmpty()}" else "${tx.category?.name ?: "Uncategorized"} · ${tx.account?.name.orEmpty()}"
-    SurfaceCard(modifier = modifier.fillMaxWidth(), onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+    SurfaceCard(modifier = modifier.fillMaxWidth(), onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             if (transfer) {
-                val sw = swatchFor("blue", c.isDark)
-                Box(Modifier.size(48.dp).clip(RoundedCornerShape(15.dp)).background(sw.bg), contentAlignment = Alignment.Center) { LucideIcon("arrow-left-right", size = 24.dp, tint = sw.fg) }
+                Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("arrow-left-right", size = 24.dp, tint = c.info) }
             } else {
-                IconChip(tx.category?.icon ?: "circle", tx.category?.color ?: "slate", size = 48.dp)
+                IconChip(tx.category?.icon ?: "circle", tx.category?.color ?: "slate", size = 52.dp, flat = true)
             }
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(tx.title, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (tx.status == "UPCOMING") LucideIcon("clock", size = 13.dp, tint = c.warning)
-                    if (tx.loan != null || tx.loanPayments.isNotEmpty()) LucideIcon("handshake", size = 13.dp, tint = c.accent)
+                    if (tx.status == "UPCOMING") LucideIcon("clock", size = 12.dp, tint = c.warning)
+                    if (tx.loan != null || tx.loanPayments.isNotEmpty()) LucideIcon("handshake", size = 12.dp, tint = c.accent)
                 }
                 Text(subtitle, color = c.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
             }
@@ -86,11 +86,12 @@ fun TransactionRow(tx: Transaction, modifier: Modifier = Modifier, balanceAfter:
                 Text(
                     formatMoney(tx.amount * if (sign == 0) 1 else sign, tx.currency, signed = sign > 0),
                     color = if (sign > 0) c.income else c.textPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
+                    modifier = Modifier.alpha(if (tx.status == "UPCOMING") 0.6f else 1f),
                 )
-                if (balanceAfter != null) Text(formatMoney(balanceAfter, tx.currency), color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
+                if (balanceAfter != null) Text(formatMoney(balanceAfter, tx.currency), color = c.textSecondary.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
             }
         }
     }

@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.spent.R
 
@@ -69,7 +70,10 @@ fun SpentTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable 
         )
     }
     CompositionLocalProvider(LocalSpentColors provides colors) {
-        MaterialTheme(colorScheme = scheme, typography = SpentTypography, shapes = SpentShapes, content = content)
+        MaterialTheme(colorScheme = scheme, typography = SpentTypography, shapes = SpentShapes) {
+            // The website sets line height at 1.5 times the text size; without this every line would use the roomier Material default.
+            androidx.compose.material3.ProvideTextStyle(TextStyle(fontFamily = PlusJakarta, lineHeight = 1.5.em, letterSpacing = 0.sp), content)
+        }
     }
 }
 

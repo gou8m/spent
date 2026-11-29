@@ -42,7 +42,7 @@ private fun formatter(currency: String, decimals: Int): NumberFormat = formatter
 /** "₹2,21,515.00". `decimals` overrides the cents shown (0 for big headline figures) without rounding the stored value. */
 fun formatMoney(minor: Long, currency: String, decimals: Int? = null, signed: Boolean = false): String {
     val d = decimals ?: decimalsFor(currency)
-    val text = formatter(currency, d).format(toMajor(abs(minor), currency)).replace(' ', ' ')
+    val text = if (currency == "INR") indianMoney(abs(minor), d) else formatter(currency, d).format(toMajor(abs(minor), currency)).replace(' ', ' ')
     return when {
         minor < 0 -> "-$text"
         signed && minor > 0 -> "+$text"
@@ -85,4 +85,15 @@ fun plainAmount(minor: Long, currency: String): String {
     val d = decimalsFor(currency)
     val value = abs(toMajor(minor, currency))
     return if (d == 0) value.toLong().toString() else "%.${d}f".format(Locale.ENGLISH, value).trimEnd('0').trimEnd('.')
+}
+
+/** "₹2,11,410.00": rupees group the last three digits, then pairs (lakh and crore), whatever the phone's own locale says. */
+private fun indianMoney(minorAbs: Long, decimals: Int): String {
+    val scale = 10.0.pow(decimalsFor("INR")).toLong()
+    var whole = minorAbs / scale
+    var fraction = ((minorAbs % scale) * 10.0.pow(decimals) / scale).roundToLong()
+    if (decimals == 0 && minorAbs % scale * 2 >= scale) whole += 1
+    val digits = whole.toString()
+    val grouped = if (digits.length <= 3) digits else digits.dropLast(3).reversed().chunked(2).joinToString(",").reversed() + "," + digits.takeLast(3)
+    return if (decimals > 0) "\u20B9$grouped.${fraction.toString().padStart(decimals, '0')}" else "\u20B9$grouped"
 }

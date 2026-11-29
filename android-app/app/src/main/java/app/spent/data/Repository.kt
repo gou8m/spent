@@ -8,6 +8,8 @@ import app.spent.core.jsonOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -84,6 +86,9 @@ class Repository(
     // ---- reading one-off data
 
     suspend fun transactionsPage(args: JsonObject): TransactionPage = q("transactions", TransactionPage.serializer(), args)
+
+    /** Balance after each transaction, keyed "transactionId:accountId". */
+    suspend fun runningBalances(): Map<String, Long> = q("runningBalances", MapSerializer(String.serializer(), Long.serializer()))
 
     suspend fun calendarMonth(month: String): CalendarMonth = q("calendarMonth", CalendarMonth.serializer(), buildJsonObject { put("month", month) })
 

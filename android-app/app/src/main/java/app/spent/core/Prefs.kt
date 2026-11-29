@@ -12,6 +12,16 @@ class Prefs(context: Context) {
     /** "system", "light" or "dark". */
     val theme: StateFlow<String> = _theme
 
+    private val _checklistDismissed = MutableStateFlow(store.getBoolean("checklistDismissed", false))
+
+    /** Whether the "Get started" card on Home was hidden. */
+    val checklistDismissed: StateFlow<Boolean> = _checklistDismissed
+
+    fun dismissChecklist() {
+        _checklistDismissed.value = true
+        store.edit().putBoolean("checklistDismissed", true).apply()
+    }
+
     fun setTheme(mode: String) {
         _theme.value = mode
         store.edit().putString("theme", mode).apply()

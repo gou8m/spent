@@ -38,12 +38,12 @@ sealed interface Session {
     data class SignedIn(val user: User?) : Session
 }
 
-class AppContainer(app: Application) {
+class AppContainer(app: Application, apiOverride: ApiClient? = null) {
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tokens = TokenStore(app)
     private val cache = DiskCache(app)
     val prefs = Prefs(app)
-    val api = ApiClient(BuildConfig.API_BASE, tokens)
+    val api: ApiClient = apiOverride ?: ApiClient(BuildConfig.API_BASE, tokens)
     val queue = OfflineQueue(app)
     val repo = Repository(api, cache, scope, queue)
 

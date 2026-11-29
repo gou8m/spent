@@ -2,6 +2,7 @@ import { prisma } from "@/lib/db";
 import { publicUser } from "@/lib/api/user";
 import { getCurrentUser } from "@/lib/data/user";
 import { getAccounts } from "@/lib/data/accounts";
+import { getRunningBalances } from "@/lib/balances";
 import { getCategories, getCategoryMonthTotals, getCategoryUsageCounts } from "@/lib/data/categories";
 import { getTags } from "@/lib/data/tags";
 import { getOpenLoans, getLoans } from "@/lib/data/loans";
@@ -117,6 +118,7 @@ export const QUERIES: Record<string, Query> = {
   me: async (userId) => publicUser(await loadUser(userId)),
   dashboard: async (userId) => getDashboardData(userId, (await loadUser(userId)).currency),
   transactions: (userId, a) => getTransactions(userId, toFilters(a)),
+  runningBalances: (userId) => getRunningBalances(userId),
   transaction: (_u, a) => getTransactionAction(String(a.id)),
   transactionTotals: async (userId, a) => getTransactionTotals(userId, toFilters(a), a.currency ?? (await loadUser(userId)).currency),
   accounts: (userId, a) => getAccounts(userId, { includeArchived: !!a.includeArchived }),

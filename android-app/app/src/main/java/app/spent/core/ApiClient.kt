@@ -40,7 +40,7 @@ class ApiException(
  * server actions. Access tokens are short-lived; a 401 transparently trades the stored refresh token
  * for a new one and retries once, so the person stays signed in for months.
  */
-class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
+open class ApiClient(private val baseUrl: String, private val tokens: TokenStore?) {
     private val http = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(45, TimeUnit.SECONDS)
@@ -52,11 +52,11 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
     private val refreshLock = Mutex()
 
     /** Emits when the server says the session is over (refresh token revoked or expired). */
-    val signedOut = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    open val signedOut = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    fun hasSession(): Boolean = tokens.refreshToken() != null
+    open fun hasSession(): Boolean = tokens?.refreshToken() != null
 
-    suspend fun login(email: String, password: String): JsonObject {
+    open suspend fun login(email: String, password: String): JsonObject {
         val body = buildJsonObject {
             put("email", email)
             put("password", password)
@@ -64,12 +64,12 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
         }
         val json = postJson("/api/v1/auth/login", body.toString(), authorized = false)
         accessToken = json["accessToken"]!!.jsonPrimitive.content
-        tokens.saveRefreshToken(json["refreshToken"]!!.jsonPrimitive.content)
+        tokens!!.saveRefreshToken(json["refreshToken"]!!.jsonPrimitive.content)
         return json["user"]!!.jsonObject
     }
 
     /** Sign-up, "forgot password" and "resend verification": the same server steps the website uses. */
-    suspend fun accountStep(op: String, fields: Map<String, String>): JsonObject {
+    open suspend fun accountStep(op: String, fields: Map<String, String>): JsonObject {
         val body = buildJsonObject {
             put("op", op)
             fields.forEach { (k, v) -> put(k, v) }
@@ -77,10 +77,10 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
         return postJson("/api/v1/auth/register", body.toString(), authorized = false)
     }
 
-    suspend fun logout() {
-        val refresh = tokens.refreshToken()
+    open suspend fun logout() {
+        val refresh = tokens!!.refreshToken()
         accessToken = null
-        tokens.clear()
+        tokens!!.clear()
         if (refresh != null) {
             try {
                 postJson("/api/v1/auth/logout", buildJsonObject { put("refreshToken", refresh) }.toString(), authorized = false)
@@ -90,18 +90,18 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
         }
     }
 
-    suspend fun query(name: String, args: JsonObject = JsonObject(emptyMap())): JsonElement =
+    open suspend fun query(name: String, args: JsonObject = JsonObject(emptyMap())): JsonElement =
         AppJson.parseToJsonElement(authed("/api/v1/query/$name", args.toString()))
 
-    suspend fun action(name: String, vararg args: JsonElement): JsonElement =
+    open suspend fun action(name: String, vararg args: JsonElement): JsonElement =
         AppJson.parseToJsonElement(authed("/api/v1/action/$name", buildJsonObject { put("args", JsonArray(args.toList())) }.toString()))
 
     /** A write that may be retried later: the server remembers the key, so doing it twice has the effect of once. */
-    suspend fun actionKeyed(name: String, key: String, vararg args: JsonElement): JsonElement =
+    open suspend fun actionKeyed(name: String, key: String, vararg args: JsonElement): JsonElement =
         AppJson.parseToJsonElement(authed("/api/v1/action/$name", buildJsonObject { put("args", JsonArray(args.toList())) }.toString(), key))
 
     /** A file such as the PDF statement. */
-    suspend fun download(pathWithQuery: String): ByteArray {
+    open suspend fun download(pathWithQuery: String): ByteArray {
         ensureAccess()
         var response = http.newCall(authedRequest(pathWithQuery, null)).await()
         if (response.code == 401) {
@@ -129,7 +129,7 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
 
     private suspend fun refreshAccess() {
         refreshLock.withLock {
-            val refresh = tokens.refreshToken() ?: run {
+            val refresh = tokens!!.refreshToken() ?: run {
                 signedOut.tryEmit(Unit)
                 throw ApiException("Please sign in again.", 401)
             }
@@ -138,7 +138,7 @@ class ApiClient(private val baseUrl: String, private val tokens: TokenStore) {
                 accessToken = json["accessToken"]!!.jsonPrimitive.content
             } catch (e: ApiException) {
                 if (e.httpCode == 401) {
-                    tokens.clear()
+                    tokens!!.clear()
                     accessToken = null
                     signedOut.tryEmit(Unit)
                 }

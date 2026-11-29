@@ -98,7 +98,7 @@ private data class Tab(val route: String, val label: String, val icon: String)
 
 private val TABS = listOf(
     Tab(Routes.HOME, "Home", "house"),
-    Tab(Routes.TRANSACTIONS, "Transactions", "arrow-left-right"),
+    Tab(Routes.TRANSACTIONS, "Transactions", "arrow-up-down"),
     Tab(Routes.ACCOUNTS, "Accounts", "credit-card"),
     Tab(Routes.SETTINGS, "Settings", "sliders-horizontal"),
 )
@@ -145,9 +145,12 @@ fun MainShell(container: AppContainer) {
                     onOpenMenu = { menuOpen = true },
                     onOpenNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
                     notificationCount = boot.data?.notifications?.count { !it.read } ?: 0,
+                    onOpenProfile = { nav.navigate(Routes.PROFILE) },
+                    onOpenRecurring = { nav.navigate(Routes.RECURRING) },
+                    onAddTransaction = { addOpen = true },
                 )
             }
-            composable(Routes.TRANSACTIONS) { TransactionsScreen(container, txRefresh) { openTx = it } }
+            composable(Routes.TRANSACTIONS) { TransactionsScreen(container, txRefresh, onBack = { nav.switchTab(Routes.HOME) }) { openTx = it } }
             composable(Routes.ACCOUNTS) { AccountsScreen(container) { openTx = it } }
             composable(Routes.SETTINGS) {
                 SettingsScreen(

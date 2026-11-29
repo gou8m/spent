@@ -78,15 +78,15 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(Spent.colors.heroBrush)
-            .padding(horizontal = 24.dp, vertical = 26.dp),
+            .padding(horizontal = 24.dp, vertical = 28.dp),
     ) { content() }
 }
 
 @Composable
-fun IconChip(icon: String, color: String, size: Dp = 44.dp, modifier: Modifier = Modifier) {
+fun IconChip(icon: String, color: String, size: Dp = 44.dp, modifier: Modifier = Modifier, flat: Boolean = false) {
     val swatch = swatchFor(color, Spent.colors.isDark)
     Box(
-        modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.32f)).background(swatch.bg),
+        modifier = modifier.size(size).clip(RoundedCornerShape(if (size >= 52.dp) 18.dp else 14.dp)).background(if (flat) Spent.colors.surface else swatch.bg),
         contentAlignment = Alignment.Center,
     ) { LucideIcon(icon, size = size * 0.5f, tint = swatch.fg) }
 }
@@ -236,3 +236,16 @@ fun BoxScope.Dot(color: Color, size: Dp = 8.dp) {
 
 val BorderNone = BorderStroke(0.dp, Color.Transparent)
 val Gap = Modifier.width(12.dp)
+
+/** A small centred figure on the green card: a label over a value, on a soft white tile. */
+@Composable
+fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+    val c = Spent.colors
+    Column(
+        modifier.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(label, color = c.heroTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(value, color = c.heroText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -202,6 +203,7 @@ fun SpentSwitch(checked: Boolean, onChange: (Boolean) -> Unit, enabled: Boolean 
             .pressable({ if (enabled) onChange(!checked) }, scaleTo = 0.95f)
             .padding(3.dp),
     ) {
-        Box(Modifier.padding(start = offset).size(24.dp).background(if (checked) c.textOnAccent else c.textSecondary, CircleShape))
+        // offset, not padding: the spring can overshoot a little below zero, and padding may not be negative.
+        Box(Modifier.offset(x = offset).size(24.dp).background(if (checked) c.textOnAccent else c.textSecondary, CircleShape))
     }
 }

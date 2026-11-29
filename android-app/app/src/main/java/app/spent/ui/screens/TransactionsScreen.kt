@@ -1,5 +1,12 @@
 package app.spent.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,22 +16,35 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -37,15 +57,22 @@ import app.spent.core.ApiException
 import app.spent.data.Transaction
 import app.spent.data.formatMoney
 import app.spent.data.toLocalDate
+import app.spent.data.toMinor
+import app.spent.ui.components.BackHeader
+import app.spent.ui.components.ChipFlow
 import app.spent.ui.components.DayHeading
 import app.spent.ui.components.EmptyState
-import app.spent.ui.components.PillField
-import app.spent.ui.components.ScreenTitle
+import app.spent.ui.components.FormSheet
+import app.spent.ui.components.LucideIcon
+import app.spent.ui.components.SectionLabel
 import app.spent.ui.components.SelectChip
 import app.spent.ui.components.Skeleton
+import app.spent.ui.components.SlidingTabs
 import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.TransactionRow
 import app.spent.ui.components.dayHeading
+import app.spent.ui.components.pressable
+import app.spent.ui.theme.PlusJakarta
 import app.spent.ui.theme.Spent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -55,11 +82,27 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+/** What the filter sheet edits. Dates are plain days; amounts are what the person typed. */
+data class TxFilters(
+    val datePreset: String = "all",
+    val accountId: String? = null,
+    val categoryId: String? = null,
+    val tagId: String? = null,
+    val amountMin: String = "",
+    val amountMax: String = "",
+) {
+    val count: Int get() = listOf(accountId != null, categoryId != null, tagId != null, datePreset != "all", amountMin.isNotBlank() || amountMax.isNotBlank()).count { it }
+}
 
 data class TransactionsUi(
     val items: List<Transaction> = emptyList(),
     val search: String = "",
     val type: String? = null,
+    val filters: TxFilters = TxFilters(),
+    val balances: Map<String, Long> = emptyMap(),
     val loading: Boolean = true,
     val loadingMore: Boolean = false,
     val hasMore: Boolean = false,
@@ -75,15 +118,45 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
 
     init {
         reload()
+        viewModelScope.launch {
+            runCatching { container.repo.runningBalances() }.onSuccess { b -> _ui.update { it.copy(balances = b) } }
+        }
     }
 
-    private fun args(p: Int) = buildJsonObject {
+    fun args(p: Int, pageSize: Int = 40, type: String? = _ui.value.type, filters: TxFilters = _ui.value.filters) = buildJsonObject {
         val s = _ui.value
-        s.type?.let { put("type", it) }
+        val currency = container.userCurrency()
+        type?.let { put("type", it) }
         if (s.search.isNotBlank()) put("search", s.search.trim())
-        put("searchCurrency", container.userCurrency())
+        put("searchCurrency", currency)
+        filters.accountId?.let { put("accountId", it) }
+        filters.categoryId?.let { put("categoryId", it) }
+        filters.tagId?.let { put("tagId", it) }
+        dateRange(filters.datePreset)?.let { (from, to) ->
+            put("dateFrom", from.atStartOfDay(ZoneOffset.UTC).toInstant().toString())
+            put("dateTo", to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().minusMillis(1).toString())
+        }
+        filters.amountMin.toDoubleOrNull()?.let { put("amountMin", toMinor(it, currency)) }
+        filters.amountMax.toDoubleOrNull()?.let { put("amountMax", toMinor(it, currency)) }
         put("page", p)
-        put("pageSize", 40)
+        put("pageSize", pageSize)
+    }
+
+    private fun dateRange(preset: String): Pair<LocalDate, LocalDate>? {
+        val today = LocalDate.now()
+        return when (preset) {
+            "this-month" -> today.withDayOfMonth(1) to today.withDayOfMonth(today.lengthOfMonth())
+            "last-30" -> today.minusDays(30) to today
+            "last-month" -> today.minusMonths(1).let { it.withDayOfMonth(1) to it.withDayOfMonth(it.lengthOfMonth()) }
+            else -> null
+        }
+    }
+
+    /** How many results a filter combination would give, for the sheet's button. */
+    suspend fun countFor(filters: TxFilters): Int? = try {
+        container.repo.transactionsPage(args(1, 1, _ui.value.type, filters)).total
+    } catch (e: ApiException) {
+        null
     }
 
     fun reload() {
@@ -97,6 +170,7 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
             } catch (e: ApiException) {
                 _ui.update { it.copy(loading = false, error = e.message) }
             }
+            runCatching { container.repo.runningBalances() }.onSuccess { b -> _ui.update { it.copy(balances = b) } }
         }
     }
 
@@ -117,7 +191,17 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setType(type: String?) {
         if (_ui.value.type == type) return
-        _ui.update { it.copy(type = type, items = emptyList()) }
+        _ui.update { it.copy(type = type) }
+        reload()
+    }
+
+    fun setFilters(filters: TxFilters) {
+        _ui.update { it.copy(filters = filters) }
+        reload()
+    }
+
+    fun clearFilters() {
+        _ui.update { it.copy(filters = TxFilters(), type = null, search = "") }
         reload()
     }
 
@@ -132,7 +216,7 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
 }
 
 @Composable
-fun TransactionsScreen(container: AppContainer, refreshKey: Int, onOpenTransaction: (String) -> Unit) {
+fun TransactionsScreen(container: AppContainer, refreshKey: Int, onBack: () -> Unit, onOpenTransaction: (String) -> Unit) {
     val c = Spent.colors
     val vm: TransactionsViewModel = viewModel(factory = object : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
@@ -140,43 +224,236 @@ fun TransactionsScreen(container: AppContainer, refreshKey: Int, onOpenTransacti
     })
     val ui by vm.ui.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    var filterOpen by remember { mutableStateOf(false) }
+    var upcomingOpen by remember { mutableStateOf(false) }
     // Reload after a transaction is added, edited or deleted elsewhere in the app.
     LaunchedEffect(refreshKey) { if (refreshKey > 0) vm.reload() }
     LoadMoreWhenNearEnd(listState, ui.hasMore) { vm.loadMore() }
 
-    val grouped = remember(ui.items) { ui.items.groupBy { it.date.toLocalDate() }.toList() }
+    val upcoming = remember(ui.items) { ui.items.filter { it.status == "UPCOMING" } }
+    val grouped = remember(ui.items) { ui.items.filter { it.status != "UPCOMING" }.groupBy { it.date.toLocalDate() }.toList() }
+    val hasFilters = ui.filters.count > 0 || ui.type != null || ui.search.isNotBlank()
 
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().background(c.bg),
         contentPadding = PaddingValues(bottom = 140.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item(key = "head") {
-            Column(Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ScreenTitle("Transactions")
-                PendingBanner(container)
-                PillField(null, ui.search, vm::setSearch, placeholder = "Search merchants, notes, amounts, dates", imeAction = androidx.compose.ui.text.input.ImeAction.Search)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf<Pair<String?, String>>(null to "All", "EXPENSE" to "Expenses", "INCOME" to "Income", "TRANSFER" to "Transfers").forEach { (value, label) ->
-                        SelectChip(label, ui.type == value, onClick = { vm.setType(value) })
+            Column(Modifier.statusBarsPadding(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                BackHeader("Transactions", onBack, Modifier.padding(top = 20.dp))
+                Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    PendingBanner(container)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SearchBar(ui.search, vm::setSearch, Modifier.weight(1f))
+                        FilterButton(ui.filters.count) { filterOpen = true }
                     }
+                    SlidingTabs(
+                        listOf<Pair<String?, String>>(null to "All", "EXPENSE" to "Expenses", "INCOME" to "Income", "TRANSFER" to "Transfers"),
+                        ui.type,
+                        vm::setType,
+                    )
+                    AnimatedVisibility(hasFilters, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+                        Text(
+                            "Clear filters",
+                            color = c.accentHover,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable({ vm.clearFilters() }, scaleTo = 0.96f).padding(horizontal = 4.dp, vertical = 2.dp),
+                        )
+                    }
+                    if (upcoming.isNotEmpty()) UpcomingAccordion(upcoming, ui.balances, upcomingOpen, { upcomingOpen = !upcomingOpen }, onOpenTransaction)
                 }
             }
         }
         when {
             ui.loading -> items(6, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(78.dp)) }
             ui.error != null && ui.items.isEmpty() -> item(key = "err") { EmptyState("circle-alert", "Couldn't load", ui.error!!) }
-            ui.items.isEmpty() -> item(key = "empty") { EmptyState("receipt", "No transactions", "Nothing matches. Add one with the + button.") }
+            ui.items.isEmpty() -> item(key = "empty") {
+                EmptyState(
+                    "receipt",
+                    if (hasFilters) "No matching transactions" else "No transactions yet",
+                    if (hasFilters) "Try adjusting or clearing your filters." else "Add your first expense or income and it will show up here.",
+                )
+            }
             else -> grouped.forEach { (date, list) ->
                 item(key = "h$date") {
-                    val total = list.filter { it.type != "TRANSFER" && it.status == "COMPLETED" }.sumOf { if (it.type == "EXPENSE") -it.amount else it.amount }
-                    DayHeading(dayHeading(date), total = if (list.any { it.type != "TRANSFER" }) formatMoney(total, list.first().currency, 0) else null)
+                    DayHeading(dayHeading(date), dayNet(list), Modifier.padding(top = 6.dp))
                 }
-                items(list, key = { it.id }) { tx -> TransactionRow(tx, Modifier.padding(horizontal = 20.dp), onClick = { onOpenTransaction(tx.id) }) }
+                items(list, key = { it.id }) { tx ->
+                    TransactionRow(tx, Modifier.padding(horizontal = 20.dp), balanceAfter = ui.balances["${tx.id}:${tx.accountId}"], onClick = { onOpenTransaction(tx.id) })
+                }
             }
         }
         if (ui.loadingMore) item(key = "more") { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(78.dp)) }
+    }
+
+    if (filterOpen) FilterSheet(container, vm, ui.filters, onClose = { filterOpen = false }) { vm.setFilters(it); filterOpen = false }
+}
+
+/** The day's net: shown only when every income/expense that day shares one currency, with a sign and decimals. */
+private fun dayNet(list: List<Transaction>): String? {
+    val spending = list.filter { it.type != "TRANSFER" }
+    if (spending.isEmpty()) return null
+    val currency = spending.first().currency
+    if (spending.any { it.currency != currency }) return null
+    val net = spending.sumOf { if (it.type == "EXPENSE") -it.amount else it.amount }
+    return formatMoney(net, currency, signed = net > 0)
+}
+
+@Composable
+private fun SearchBar(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    val c = Spent.colors
+    Row(
+        modifier.height(48.dp).background(c.surface2, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LucideIcon("search", size = 20.dp, tint = c.textSecondary)
+        Box(Modifier.weight(1f)) {
+            if (value.isEmpty()) Text("Search merchants, notes, amount", color = c.textSecondary.copy(alpha = 0.8f), fontSize = 14.sp, maxLines = 1)
+            BasicTextField(
+                value = value,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.SemiBold),
+                cursorBrush = SolidColor(c.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FilterButton(count: Int, onClick: () -> Unit) {
+    val c = Spent.colors
+    Box(Modifier.size(44.dp)) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.92f), contentAlignment = Alignment.Center) {
+            LucideIcon("sliders-horizontal", size = 22.dp, tint = c.textPrimary)
+        }
+        if (count > 0) {
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-4).dp).size(20.dp).background(c.expense, CircleShape), contentAlignment = Alignment.Center) {
+                Text(count.toString(), color = androidx.compose.ui.graphics.Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+}
+
+/** Upcoming items live in their own folded card, not scattered through history. */
+@Composable
+private fun UpcomingAccordion(items: List<Transaction>, balances: Map<String, Long>, open: Boolean, onToggle: () -> Unit, onOpen: (String) -> Unit) {
+    val c = Spent.colors
+    val turn by animateFloatAsState(if (open) 180f else 0f, label = "upcomingChevron")
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).animateContentSize()) {
+        Row(
+            Modifier.fillMaxWidth().pressable(onToggle, scaleTo = 0.99f).padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                LucideIcon("clock", size = 15.dp, tint = c.warning)
+                Text("Upcoming (${items.size})", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            }
+            LucideIcon("chevron-down", size = 16.dp, tint = c.textSecondary, modifier = Modifier.rotate(turn))
+        }
+        if (open) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items.forEach { tx -> TransactionRow(tx, balanceAfter = balances["${tx.id}:${tx.accountId}"], onClick = { onOpen(tx.id) }) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FilterSheet(container: AppContainer, vm: TransactionsViewModel, start: TxFilters, onClose: () -> Unit, onApply: (TxFilters) -> Unit) {
+    val c = Spent.colors
+    val boot by container.repo.bootstrap.state.collectAsStateWithLifecycle()
+    val data = boot.data
+    var draft by remember { mutableStateOf(start) }
+    var count by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(draft) {
+        delay(250)
+        count = vm.countFor(draft)
+    }
+    val categories = remember(data) { ((data?.expenseCategories ?: emptyList()) + (data?.incomeCategories ?: emptyList())) }
+    FormSheet(
+        title = "Filters",
+        onClose = onClose,
+        onSave = { onApply(draft) },
+        saveLabel = "Show ${count ?: "…"} results",
+        height = 640,
+        extraActions = {
+            Text(
+                "Clear",
+                color = c.accentHover,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable({ draft = TxFilters() }, scaleTo = 0.96f).padding(horizontal = 4.dp, vertical = 4.dp),
+            )
+        },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Date")
+                ChipFlow {
+                    listOf("this-month" to "This month", "last-30" to "Last 30 days", "last-month" to "Last month").forEach { (v, l) ->
+                        SelectChip(l, draft.datePreset == v, { draft = draft.copy(datePreset = if (draft.datePreset == v) "all" else v) })
+                    }
+                }
+            }
+            if (!data?.accounts.isNullOrEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel("Account")
+                    ChipFlow {
+                        data!!.accounts.forEach { a -> SelectChip(a.name, draft.accountId == a.id, { draft = draft.copy(accountId = if (draft.accountId == a.id) null else a.id) }) }
+                    }
+                }
+            }
+            if (categories.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel("Category")
+                    ChipFlow {
+                        categories.forEach { k -> SelectChip(k.name, draft.categoryId == k.id, { draft = draft.copy(categoryId = if (draft.categoryId == k.id) null else k.id) }) }
+                    }
+                }
+            }
+            if (!data?.tags.isNullOrEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel("Tag")
+                    ChipFlow {
+                        data!!.tags.forEach { t -> SelectChip(t.name, draft.tagId == t.id, { draft = draft.copy(tagId = if (draft.tagId == t.id) null else t.id) }) }
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Amount")
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    AmountBox(draft.amountMin, "Min", Modifier.weight(1f)) { draft = draft.copy(amountMin = it) }
+                    Box(Modifier.size(width = 12.dp, height = 2.dp).background(c.borderStrong))
+                    AmountBox(draft.amountMax, "Max", Modifier.weight(1f)) { draft = draft.copy(amountMax = it) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AmountBox(value: String, placeholder: String, modifier: Modifier, onChange: (String) -> Unit) {
+    val c = Spent.colors
+    Box(modifier.height(52.dp).background(c.surface2, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+        if (value.isEmpty()) Text(placeholder, color = c.textSecondary.copy(alpha = 0.8f), fontSize = 15.sp)
+        BasicTextField(
+            value = value,
+            onValueChange = { s -> if (s.all { it.isDigit() || it == '.' }) onChange(s) },
+            singleLine = true,
+            textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.SemiBold),
+            cursorBrush = SolidColor(c.accent),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -197,16 +474,16 @@ private fun PendingBanner(container: AppContainer) {
     val c = Spent.colors
     val pending by container.repo.pending.collectAsStateWithLifecycle()
     if (pending.isEmpty()) return
-    androidx.compose.foundation.layout.Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val waiting = pending.count { it.error == null }
         if (waiting > 0) {
             SurfaceCard(color = c.warningSubtle) {
-                Text("$waiting waiting to send. They go as soon as you are online.", color = c.warning, fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("$waiting waiting to send. They go as soon as you are online.", color = c.warning, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
             }
         }
         pending.filter { it.error != null }.forEach { item ->
             SurfaceCard(color = c.expenseSubtle, onClick = { container.repo.discardPending(item.key) }) {
-                Text("Could not send one: ${item.error}. Tap to remove it.", color = c.expense, fontSize = 13.5.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                Text("Could not send one: ${item.error}. Tap to remove it.", color = c.expense, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
