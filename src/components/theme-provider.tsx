@@ -1,13 +1,11 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { applyPalette, applyTheme, suppressTransitionsBriefly, PALETTE_STORAGE_KEY, THEME_STORAGE_KEY, type Palette, type Theme } from "@/lib/theme";
+import { applyTheme, suppressTransitionsBriefly, THEME_STORAGE_KEY, type Theme } from "@/lib/theme";
 
 interface ThemeContextValue {
   theme: Theme;
   setTheme: (theme: Theme) => void;
-  palette: Palette;
-  setPalette: (palette: Palette) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
@@ -21,31 +19,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       return "system";
     }
   });
-
-  const [palette, setPaletteState] = useState<Palette>(() => {
-    if (typeof window === "undefined") return "mint";
-    try {
-      const saved = localStorage.getItem(PALETTE_STORAGE_KEY);
-      return saved === "ocean" || saved === "graphite" ? saved : "mint";
-    } catch {
-      return "mint";
-    }
-  });
-
-  useLayoutEffect(() => {
-    applyPalette(palette);
-    applyTheme(theme);
-  }, [palette, theme]);
-
-  const setPalette = useCallback((next: Palette) => {
-    suppressTransitionsBriefly();
-    setPaletteState(next);
-    try {
-      localStorage.setItem(PALETTE_STORAGE_KEY, next);
-    } catch {
-      // Not persisted if storage is blocked.
-    }
-  }, []);
 
   // React's Strict Mode dev remount clears the class the inline <head> script
   // already set before hydration; this re-applies it so it sticks.
@@ -71,7 +44,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  return <ThemeContext.Provider value={{ theme, setTheme, palette, setPalette }}>{children}</ThemeContext.Provider>;
+  return <ThemeContext.Provider value={{ theme, setTheme }}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

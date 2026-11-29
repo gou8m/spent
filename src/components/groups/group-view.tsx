@@ -100,11 +100,11 @@ export function GroupView({ group, accounts, categories }: { group: GroupDetail;
         <p className="text-[0.9375rem] font-semibold text-hero-text-secondary">{net > 0 ? "You are owed" : net < 0 ? "You owe" : group.expenses.length ? "All settled up" : "Nothing yet"}</p>
         <p className="mt-1 text-[2rem] font-extrabold leading-tight tracking-[-0.03em]">{net === 0 ? formatMoney(0, cur) : formatMoney(Math.abs(net), cur)}</p>
         <div className="mt-3 grid grid-cols-2 gap-2.5">
-          <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 dark:bg-black/10">
+          <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2">
             <span className="text-[0.6875rem] font-semibold text-hero-text-secondary">Group spent</span>
             <span className="text-[0.9375rem] font-extrabold">{formatMoney(group.totalSpent, cur, undefined, { decimals: 0 })}</span>
           </span>
-          <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 dark:bg-black/10">
+          <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2">
             <span className="text-[0.6875rem] font-semibold text-hero-text-secondary">Your share</span>
             <span className="text-[0.9375rem] font-extrabold">{formatMoney(yourShareTotal, cur, undefined, { decimals: 0 })}</span>
           </span>

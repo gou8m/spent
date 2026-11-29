@@ -3,20 +3,12 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { format, formatDistanceToNow } from "date-fns";
-import { Download, Upload, ShieldCheck, ShieldAlert, Trash2 } from "lucide-react";
+import { format } from "date-fns";
+import { Download, Upload, ShieldCheck, Trash2 } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { restoreBackupAction, clearAllDataAction } from "@/actions/backup";
 
-export function BackupCard({
-  lastBackupAt,
-  lastBackupFilename,
-  email,
-}: {
-  lastBackupAt: Date | null;
-  lastBackupFilename: string | null;
-  email: string;
-}) {
+export function BackupCard({ lastBackupAt, email }: { lastBackupAt: Date | null; email: string }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
@@ -62,17 +54,10 @@ export function BackupCard({
     <>
       <section className="rounded-[28px] px-5.5 py-5 text-hero-text" style={{ background: "var(--hero-gradient)" }}>
         <div className="flex items-center gap-2.5 text-[0.9375rem] font-bold text-hero-text-secondary">
-          {hasBackup ? <ShieldCheck size={20} strokeWidth={2} /> : <ShieldAlert size={20} strokeWidth={2} />}
-          {hasBackup ? "Your data is backed up" : "No backup yet"}
+          <ShieldCheck size={20} strokeWidth={2} />
+          Backup
         </div>
-        <p className="mt-2 text-[1.625rem] font-extrabold tracking-[-0.8px]">
-          {hasBackup ? `${formatDistanceToNow(lastBackupAt, { addSuffix: true })}` : "Download your first one"}
-        </p>
-        <p className="mt-0.5 truncate text-[0.8125rem] font-semibold text-hero-text-secondary" title={lastBackupAt ? format(lastBackupAt, "MMM d, yyyy 'at' h:mm a") : undefined}>
-          {hasBackup
-            ? (lastBackupFilename ?? format(lastBackupAt, "MMM d, yyyy 'at' h:mm a"))
-            : "A full copy of your data."}
-        </p>
+        <p className="mt-2 text-[1.625rem] font-extrabold tracking-[-0.8px]">A full copy of your data</p>
         <a
           href="/api/export/backup"
           download
@@ -85,16 +70,14 @@ export function BackupCard({
 
       <section className="rounded-3xl bg-surface-2 px-4.5 py-4">
         <h2 className="text-[1.0625rem] font-bold text-text-primary">Restore from backup</h2>
-        <p className="mt-1 text-[0.8125rem] leading-snug text-text-secondary">
-          Replaces all your data with the file.
-        </p>
+        <p className="mt-1 text-[0.8125rem] leading-snug text-text-secondary">Replaces all your data with the file.</p>
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="mt-3 flex h-19 w-full flex-col items-center justify-center gap-1 rounded-[18px] border-2 border-dashed border-accent-border text-sm font-bold text-text-secondary transition-colors hover:bg-surface-3"
+          className="mt-3 flex h-13 w-full items-center justify-center gap-2 rounded-[18px] bg-surface text-[0.9375rem] font-bold text-text-primary transition-colors hover:bg-surface-3"
         >
-          <Upload size={20} strokeWidth={2} />
-          Choose a .json backup file
+          <Upload size={18} strokeWidth={2} />
+          Restore
         </button>
         <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={handleFileSelect} />
       </section>

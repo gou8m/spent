@@ -187,11 +187,11 @@ export function PeopleView({ parties, suggestions, currency }: { parties: PartyL
             {formatMoney(Math.abs(owedToYou - youOwe), currency)}
           </p>
           <div className="mt-3 grid grid-cols-2 gap-2.5">
-            <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 dark:bg-black/10">
+            <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2">
               <span className="text-[0.6875rem] font-semibold text-hero-text-secondary">Owed to you</span>
               <span className="text-[0.9375rem] font-extrabold">{formatMoney(owedToYou, currency, undefined, { decimals: 0 })}</span>
             </span>
-            <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 dark:bg-black/10">
+            <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2">
               <span className="text-[0.6875rem] font-semibold text-hero-text-secondary">You owe</span>
               <span className="text-[0.9375rem] font-extrabold">{formatMoney(youOwe, currency, undefined, { decimals: 0 })}</span>
             </span>

@@ -269,11 +269,11 @@ function CalendarBody({
             <p className="text-[0.9375rem] font-semibold text-hero-text-secondary">Spent in {format(monthDate, "MMMM")}</p>
             <p className="mt-1 text-[2.25rem] font-extrabold leading-tight tracking-[-0.03em]">{formatMoney(summary.expense, currency)}</p>
             <div className="mt-3 grid grid-cols-2 gap-2.5">
-              <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 text-center dark:bg-black/10">
+              <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 text-center">
                 <span className="text-[0.6875rem] font-semibold text-hero-text-secondary">Money in</span>
                 <span className="text-[0.9375rem] font-bold">+{formatMoney(summary.income, currency)}</span>
               </span>
-              <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 text-center dark:bg-black/10">
+              <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 text-center">
                 <span className="text-[0.6875rem] font-semibold text-hero-text-secondary">Net</span>
                 <span className="text-[0.9375rem] font-bold">
                   {summary.net >= 0 ? "+" : "-"}

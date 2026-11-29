@@ -430,20 +430,20 @@ export function PartyChat({
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
             {s.interestOutstanding > 0 && (
-              <span className="rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold dark:bg-black/10">
+              <span className="rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold">
                 {formatMoney(s.principalOutstanding, currency)} +{" "}
                 {formatMoney(s.interestOutstanding, currency)} interest
               </span>
             )}
             {s.interestRate ? (
-              <span className="rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold dark:bg-black/10">
+              <span className="rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold">
                 {describeInterest(
                   s.interestRate,
                   s.interestPeriod as InterestPeriod | null,
                 )}
               </span>
             ) : s.interestOutstanding === 0 ? (
-              <span className="rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold dark:bg-black/10">
+              <span className="rounded-full bg-white/20 px-3 py-1.5 text-xs font-bold">
                 No interest
               </span>
             ) : null}

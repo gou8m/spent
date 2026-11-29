@@ -99,26 +99,26 @@
 }
 
 .dark {
-  --bg: #0e1712;
-  --surface: #16211a;
-  --surface-2: #1e2b22;
-  --surface-3: #274034;
-  --border: #26362c;
-  --border-strong: #35493d;
-  --divider: #243128;
-  --overlay: rgba(0, 0, 0, 0.6);
-  --glass: rgba(22, 33, 26, 0.7);
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #131313;
+  --surface-3: #1c1c1c;
+  --border: #1f1f1f;
+  --border-strong: #2e2e2e;
+  --divider: #1a1a1a;
+  --overlay: rgba(0, 0, 0, 0.72);
+  --glass: rgba(10, 10, 10, 0.72);
   --glass-border: rgba(255, 255, 255, 0.08);
 
-  --text-primary: #eaf4ec;
-  --text-secondary: #a7bbad;
-  --text-muted: #a7bbad;
-  --text-on-accent: #0e1712;
+  --text-primary: #f4f4f4;
+  --text-secondary: #a4a4a4;
+  --text-muted: #8a8a8a;
+  --text-on-accent: #06130a;
 
   --accent: #6fdc8c;
   --accent-hover: #8ee6a6;
   --accent-text: #6fdc8c;
-  --accent-subtle: rgba(111, 220, 140, 0.16);
+  --accent-subtle: rgba(111, 220, 140, 0.13);
   --accent-border: rgba(111, 220, 140, 0.32);
 
   --income: #6fdc8c;
@@ -137,16 +137,16 @@
   --info-subtle: rgba(23, 50, 74, 0.6);
 
   /* Hero / sky cards */
-  --hero-gradient: var(--accent);
-  --hero-text: #0e1712;
-  --hero-text-secondary: rgba(14, 23, 18, 0.78);
-  --sky: #17324a;
+  --hero-gradient: linear-gradient(145deg, #1d6b3a, #0f3d22);
+  --hero-text: #ffffff;
+  --hero-text-secondary: rgba(255, 255, 255, 0.78);
+  --sky: #0f1d2b;
   --sky-text: #cfe8ff;
   --sky-text-secondary: #a9cbe8;
 
   --bar-fill: #2e8b4a;
   --toast-action: #1b6b33;
-  --bar-track: #0e1712;
+  --bar-track: #1c1c1c;
 
   --chart-1: #6fdc8c;
   --chart-2: #5cc77a;
@@ -326,39 +326,6 @@
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
   }
-}
-
-/* Color themes: each overrides the accent and the neutral tints. Semantic colors (income, expense,
-   warning) keep their meaning in every theme. Chosen in Settings, stored per device. */
-:root[data-palette="ocean"] {
-  --bg: #f1f7fb; --surface-2: #e3ecf2; --surface-3: #cde1ee; --border: #dbe7ef; --border-strong: #c3d3de; --divider: #d2dee6;
-  --text-primary: #13222d; --text-secondary: #47596a; --text-muted: #47596a;
-  --accent: #1b5f8f; --accent-hover: #134a72; --accent-text: #1b5f8f; --accent-subtle: #d0e5f4; --accent-border: #9db8cc;
-  --bar-fill: #2c82bd; --hero-gradient: #1b5f8f;
-  --bar-income: #1b5f8f; --bar-expense: #7fb8ea;
-}
-:root.dark[data-palette="ocean"] {
-  --bg: #0d1620; --surface: #15212c; --surface-2: #1c2c3a; --surface-3: #25394a; --border: #233241; --border-strong: #34495b; --divider: #233241;
-  --text-primary: #f1f1f4; --text-secondary: #b3b6c0; --text-muted: #b3b6c0; --text-on-accent: #13222d;
-  --accent: #6cb9f0; --accent-hover: #8cc8f4; --accent-text: #6cb9f0;
-  --accent-subtle: color-mix(in srgb, #6cb9f0 16%, transparent); --accent-border: color-mix(in srgb, #6cb9f0 32%, transparent);
-  --bar-fill: #6cb9f0; --toast-action: #6cb9f0; --hero-gradient: #6cb9f0;
-  --bar-income: #6cb9f0; --bar-expense: #2f6f9e;
-}
-:root[data-palette="graphite"] {
-  --bg: #f4f5f6; --surface-2: #e7e9eb; --surface-3: #d5d9dc; --border: #e0e3e5; --border-strong: #c7ccd0; --divider: #d6dadd;
-  --text-primary: #15191d; --text-secondary: #4f5a63; --text-muted: #4f5a63;
-  --accent: #2f3b45; --accent-hover: #1f2830; --accent-text: #2f3b45; --accent-subtle: #dde2e6; --accent-border: #aab3ba;
-  --bar-fill: #4f6070; --hero-gradient: #2f3b45;
-  --bar-income: #2f3b45; --bar-expense: #a3adb5;
-}
-:root.dark[data-palette="graphite"] {
-  --bg: #101214; --surface: #181b1e; --surface-2: #20252a; --surface-3: #2b3238; --border: #262b30; --border-strong: #3a424a; --divider: #262b30;
-  --text-primary: #f1f1f4; --text-secondary: #b3b6c0; --text-muted: #b3b6c0; --text-on-accent: #101214;
-  --accent: #b9c6d1; --accent-hover: #d0dae2; --accent-text: #b9c6d1;
-  --accent-subtle: color-mix(in srgb, #b9c6d1 16%, transparent); --accent-border: color-mix(in srgb, #b9c6d1 32%, transparent);
-  --bar-fill: #b9c6d1; --toast-action: #b9c6d1; --hero-gradient: #b9c6d1;
-  --bar-income: #cfd8df; --bar-expense: #6b7782;
 }
 
 /* The on-screen keyboard. KeyboardInset sets html.kb-open and --kb (how far the keyboard overlaps the page).

@@ -169,11 +169,11 @@ export function AccountsView({
               <p className="text-[0.9375rem] font-semibold text-hero-text-secondary">Net worth</p>
               <p className="mt-2 text-[2.75rem] font-extrabold tracking-[-0.03em] text-hero-text">{formatMoney(netWorth.total, defaultCurrency)}</p>
               <div className="mt-3.5 grid grid-cols-2 gap-2.5">
-                <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 text-center dark:bg-black/10 text-hero-text">
+                <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 text-center text-hero-text">
                   <span className="text-[0.6875rem] font-semibold text-hero-text-secondary">Assets</span>
                   <span className="text-[0.9375rem] font-bold">{formatMoney(netWorth.assets, defaultCurrency)}</span>
                 </span>
-                <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 text-center dark:bg-black/10 text-hero-text">
+                <span className="flex flex-col items-center rounded-2xl bg-white/20 px-3 py-2 text-center text-hero-text">
                   <span className="text-[0.6875rem] font-semibold text-hero-text-secondary">Owed</span>
                   <span className="text-[0.9375rem] font-bold">{formatMoney(netWorth.owed, defaultCurrency)}</span>
                 </span>

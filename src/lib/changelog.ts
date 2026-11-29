@@ -16,6 +16,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "3.21.0",
+    date: "November 29, 2026",
+    highlights: [
+      "A scroll-through welcome: Get started free now shows short screens that glide into each other, ending in creating your account. The sign-in and sign-up pages link to it, and it is under Settings, Help and support, How to use. It replaces the App guide",
+      "Dark mode is now true black, with deep green cards and the same green buttons. Ocean and Graphite are gone, so Preferences is simpler: currency, Light, Dark or System, and all five alerts as switches on one page",
+      "What Spent asks for and how to set it up now lives under Settings, About",
+      "Backup and restore is simpler: a Download backup button and a Restore button, without the last-backup time or file name",
+      "Password reset links tell you at once if they have expired. A deleted account now ends its session with a way back to Home or sign in, and error screens offer Home, Dashboard and Sign in",
+      "Download Android app is no longer in Settings",
+    ],
+  },
+  {
     version: "3.20.0",
     date: "November 21, 2026",
     highlights: [
@@ -28,10 +40,6 @@ export const CHANGELOG: ChangelogEntry[] = [
       "Who is it for a loan you owe: Friend, Family, Lender or Bank",
       "Email and Phone now look like your profile and birthday cards, and a shop's chat no longer shows an average and last month card",
       "Backups now include groups and shared expenses",
-      "New: a scroll-through intro on Get started free, and under Settings, Help and support, How to use. Each screen glides into the next, and it ends with creating your account. The sign-in and sign-up pages link to it too. It replaces the App guide",
-      "What Spent asks for and how to set up now lives under Settings, About",
-      "Reset-password links say they have expired as soon as you open them, and a deleted account ends its session with a way back to Home or sign in",
-      "Download Android app is no longer in Settings",
     ],
   },
   {

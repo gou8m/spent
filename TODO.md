@@ -11,6 +11,13 @@ Status as of 2026-11-16. Not merged to main; `tsc`, `eslint` and `npm run build`
 - Not browser-verified: screens 11, 12, 13-15 variants beyond those checked, dark mode on most pages, 320px widths, loading skeleton, 404 while signed in, email rendering in real mail clients.
 - Untracked scratch file `_create-test-user2.mjs` is not part of the work.
 
+## 3.21.0 (2026-11-29): Get started walk-through, true black dark, Preferences
+
+- `/get-started` (`src/components/get-started/get-started-slides.tsx`): seven snap-scroll slides, colour layers cross-fade, replaces the App guide and the `/how-to-use` page (redirected). Signed-in visitors see a Done button back to Settings; signed-out end in sign up. Linked from the landing page, sign-in and sign-up. About holds the written how-it-works content.
+- Dark theme is pure black (AMOLED) with deep green hero cards (`--hero-gradient`, `--hero-text` in `.dark`); Ocean and Graphite palettes and `PaletteSwatches` removed, `/profile/notifications` redirects to Preferences, which now shows currency, theme switch and the five alert switches.
+- Sessions: `getCurrentUser` and the app shell send a deleted account to `/session-ended`, which clears the session (a redirect to /login looped). Password reset links are checked when the page opens.
+- Support the developer (Razorpay) was built and removed again at the user's request.
+
 ## 3.20.0 (2026-11-21): Split (shared expenses), loan polish
 
 - Split Phase 1 built (docs/splitwise-plan.md). Models `SplitGroup`, `SplitMember`, `SplitExpense`, `SplitShare`, `SplitSettlement` (migrations 20261121180000 and 20261121181000, applied to Mumbai). Differs from the plan: instead of `spendAmount`, `Transaction.amount` is only YOUR share (so every report, budget and calendar total stays right with no changes) and `Transaction.extraOut` holds the part paid for others; `lib/balances.ts` subtracts `amount + extraOut` (aggregate, running balance SQL, available balance). A transaction tied to a shared expense cannot be edited or deleted from the normal screens (the group owns it).
