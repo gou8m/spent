@@ -87,9 +87,9 @@ fun GoalsScreen(container: AppContainer, onBack: () -> Unit) {
                                 Text(g.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 Text(if (g.status == "COMPLETED") "Reached" else g.targetDate?.let { "By ${it.dateLong()}" } ?: "No date", color = c.textSecondary, fontSize = 12.5.sp)
                             }
-                            Text("${g.percent}%", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("${g.percent.toInt()}%", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                         }
-                        ProgressBar(g.percent / 100f)
+                        ProgressBar((g.percent / 100.0).toFloat())
                         Text("${formatMoney(g.currentAmount, g.currency)} of ${formatMoney(g.targetAmount, g.currency)}", color = c.textSecondary, fontSize = 13.sp)
                     }
                 }
@@ -151,7 +151,7 @@ private fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () -> 
                 Text("of ${formatMoney(goal.targetAmount, goal.currency)}", color = c.textSecondary, fontSize = 14.sp)
             }
         }
-        ProgressBar(goal.percent / 100f)
+        ProgressBar((goal.percent / 100.0).toFloat())
         Text("${formatMoney(goal.remaining, goal.currency)} to go", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         AmountField(amount, { amount = it }, goal.currency, label = "Add to this goal", big = false)
     }

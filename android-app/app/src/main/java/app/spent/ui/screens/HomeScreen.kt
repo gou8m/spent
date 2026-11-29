@@ -121,8 +121,8 @@ fun HomeScreen(
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     IconChip(goal.icon, goal.color, size = 40.dp)
                                     Text(goal.name, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                    ProgressBar(goal.percent / 100f)
-                                    Text("${goal.percent}% of ${formatMoney(goal.targetAmount, goal.currency, 0)}", color = c.textSecondary, fontSize = 12.sp, maxLines = 1)
+                                    ProgressBar((goal.percent / 100.0).toFloat())
+                                    Text("${goal.percent.toInt()}% of ${formatMoney(goal.targetAmount, goal.currency, 0)}", color = c.textSecondary, fontSize = 12.sp, maxLines = 1)
                                 }
                             }
                         }

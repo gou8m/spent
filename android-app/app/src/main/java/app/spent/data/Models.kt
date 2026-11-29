@@ -169,7 +169,7 @@ data class Goal(
     val status: String = "ACTIVE",
     val account: Account? = null,
     val currency: String = "INR",
-    val percent: Int = 0,
+    val percent: Double = 0.0,
     val remaining: Long = 0,
 )
 
