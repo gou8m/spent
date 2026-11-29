@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.spent.ui.theme.fadeUpOnAppear
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -93,8 +95,11 @@ data class TxFilters(
     val tagId: String? = null,
     val amountMin: String = "",
     val amountMax: String = "",
+    /** A custom day range (from a report or a category), used instead of the preset chips. */
+    val dateFrom: LocalDate? = null,
+    val dateTo: LocalDate? = null,
 ) {
-    val count: Int get() = listOf(accountId != null, categoryId != null, tagId != null, datePreset != "all", amountMin.isNotBlank() || amountMax.isNotBlank()).count { it }
+    val count: Int get() = listOf(accountId != null, categoryId != null, tagId != null, datePreset != "all" || dateFrom != null, amountMin.isNotBlank() || amountMax.isNotBlank()).count { it }
 }
 
 data class TransactionsUi(
@@ -117,6 +122,7 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
     private var job: Job? = null
 
     init {
+        app.spent.data.PendingFilter.consume()?.let { r -> _ui.value = TransactionsUi(type = r.type, filters = r.toFilters()) }
         reload()
         viewModelScope.launch {
             runCatching { container.repo.runningBalances() }.onSuccess { b -> _ui.update { it.copy(balances = b) } }
@@ -132,7 +138,7 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
         filters.accountId?.let { put("accountId", it) }
         filters.categoryId?.let { put("categoryId", it) }
         filters.tagId?.let { put("tagId", it) }
-        dateRange(filters.datePreset)?.let { (from, to) ->
+        (if (filters.dateFrom != null) filters.dateFrom to (filters.dateTo ?: filters.dateFrom) else dateRange(filters.datePreset))?.let { (from, to) ->
             put("dateFrom", from.atStartOfDay(ZoneOffset.UTC).toInstant().toString())
             put("dateTo", to.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant().minusMillis(1).toString())
         }
@@ -189,6 +195,12 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
+    /** Opens with a filter from another screen (see PendingFilter). */
+    fun applyPending(r: app.spent.data.PendingFilter.Request) {
+        _ui.update { it.copy(type = r.type, filters = r.toFilters(), search = "") }
+        reload()
+    }
+
     fun setType(type: String?) {
         if (_ui.value.type == type) return
         _ui.update { it.copy(type = type) }
@@ -215,6 +227,8 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
     }
 }
 
+private fun app.spent.data.PendingFilter.Request.toFilters() = TxFilters(accountId = accountId, categoryId = categoryId, dateFrom = dateFrom, dateTo = dateTo)
+
 /** The Transactions tab: Timeline, People and Groups are three views of it (the website's PartyTabs). */
 @Composable
 fun TransactionsScreen(
@@ -226,6 +240,10 @@ fun TransactionsScreen(
     onOpenTransaction: (String) -> Unit,
 ) {
     var view by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("timeline") }
+    val pendingFilter by app.spent.data.PendingFilter.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingFilter) { if (pendingFilter != null) view = "timeline" }
+    val pendingView by app.spent.data.PendingFilter.pendingView.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingView) { app.spent.data.PendingFilter.consumeView()?.let { view = it } }
     when (view) {
         "people" -> PeopleListScreen(container, onBack, onView = { view = it }, onOpenParty = onOpenParty)
         "groups" -> GroupsListScreen(container, onBack, onView = { view = it }, onOpenGroup = onOpenGroup)
@@ -246,6 +264,8 @@ private fun TimelineScreen(container: AppContainer, refreshKey: Int, onBack: () 
     var upcomingOpen by remember { mutableStateOf(false) }
     // Reload after a transaction is added, edited or deleted elsewhere in the app.
     LaunchedEffect(refreshKey) { if (refreshKey > 0) vm.reload() }
+    val pendingFilter by app.spent.data.PendingFilter.pending.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingFilter) { app.spent.data.PendingFilter.consume()?.let { vm.applyPending(it) } }
     LoadMoreWhenNearEnd(listState, ui.hasMore) { vm.loadMore() }
 
     val upcoming = remember(ui.items) { ui.items.filter { it.status == "UPCOMING" } }
@@ -300,8 +320,10 @@ private fun TimelineScreen(container: AppContainer, refreshKey: Int, onBack: () 
                 item(key = "h$date") {
                     DayHeading(dayHeading(date), dayNet(list), Modifier.padding(top = 6.dp))
                 }
-                items(list, key = { it.id }) { tx ->
-                    TransactionRow(tx, Modifier.padding(horizontal = 20.dp), balanceAfter = ui.balances["${tx.id}:${tx.accountId}"], onClick = { onOpenTransaction(tx.id) })
+                // A running index across days, so only the first screenful animates and scrolling back never replays it.
+                val base = grouped.takeWhile { it.first != date }.sumOf { it.second.size }
+                itemsIndexed(list, key = { _, it -> it.id }) { i, tx ->
+                    TransactionRow(tx, Modifier.fadeUpOnAppear(base + i).padding(horizontal = 20.dp), balanceAfter = ui.balances["${tx.id}:${tx.accountId}"], onClick = { onOpenTransaction(tx.id) })
                 }
             }
         }
@@ -419,7 +441,7 @@ private fun FilterSheet(container: AppContainer, vm: TransactionsViewModel, star
                 SectionLabel("Date")
                 ChipFlow {
                     listOf("this-month" to "This month", "last-30" to "Last 30 days", "last-month" to "Last month").forEach { (v, l) ->
-                        SelectChip(l, draft.datePreset == v, { draft = draft.copy(datePreset = if (draft.datePreset == v) "all" else v) })
+                        SelectChip(l, draft.datePreset == v && draft.dateFrom == null, { draft = draft.copy(datePreset = if (draft.datePreset == v) "all" else v, dateFrom = null, dateTo = null) })
                     }
                 }
             }

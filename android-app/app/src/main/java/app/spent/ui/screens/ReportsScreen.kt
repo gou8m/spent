@@ -58,6 +58,7 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 private val PRESETS = listOf("thisWeek" to "Week", "thisMonth" to "Month", "thisYear" to "Year", "custom" to "Custom")
 private val PHRASES = mapOf("thisWeek" to "this week", "thisMonth" to "this month", "thisYear" to "this year", "custom" to "in this range")
@@ -70,7 +71,7 @@ private fun chartColors(): List<Color> {
 }
 
 @Composable
-fun ReportsScreen(container: AppContainer, onBack: () -> Unit, onSeeAll: () -> Unit = {}) {
+fun ReportsScreen(container: AppContainer, onBack: () -> Unit, onSeeAll: (LocalDate, LocalDate) -> Unit = { _, _ -> }) {
     val c = Spent.colors
     var preset by remember { mutableStateOf("thisMonth") }
     var from by remember { mutableStateOf(LocalDate.now().withDayOfMonth(1)) }
@@ -119,7 +120,15 @@ fun ReportsScreen(container: AppContainer, onBack: () -> Unit, onSeeAll: () -> U
                     if (insight != null) Insight(insight)
                 }
             }
-            if (top != null) item(key = "top") { TopCategories(data.expense.breakdown, currency, colors, onSeeAll) }
+            if (top != null) item(key = "top") { TopCategories(data.expense.breakdown, currency, colors) {
+                val today = LocalDate.now()
+                when (preset) {
+                    "thisWeek" -> today.with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)).let { onSeeAll(it, it.plusDays(6)) }
+                    "thisYear" -> onSeeAll(today.withDayOfYear(1), today.withDayOfYear(today.lengthOfYear()))
+                    "custom" -> onSeeAll(from, to)
+                    else -> onSeeAll(today.withDayOfMonth(1), today.withDayOfMonth(today.lengthOfMonth()))
+                }
+            } }
             item(key = "where") { WhereItWent(data.expense.breakdown, data.income.breakdown, currency, colors) }
             if (trend.isNotEmpty()) item(key = "monthly") {
                 MonthlySpending(trend.takeLast(6).map { it.month to it.expense }) { month ->
@@ -162,7 +171,7 @@ private fun Story(income: Long, expense: Long, currency: String, phrase: String)
             }
             Column(Modifier.weight(1f)) {
                 Text(if (over) "You spent more than you earned $phrase" else "You saved $phrase", color = tint2, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(if (over) whole(abs(saved)) else whole(saved), color = tint, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Text(whole(app.spent.ui.theme.animatedAmount(abs(saved).toDouble()).roundToLong()), color = tint, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 Text(
                     if (income > 0) (if (over) "short, from ${whole(income)} earned" else "of ${whole(income)} earned") else "No income recorded",
                     color = tint2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp),

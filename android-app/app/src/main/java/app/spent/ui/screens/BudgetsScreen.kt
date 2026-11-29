@@ -60,6 +60,7 @@ import app.spent.data.PERIODS
 import app.spent.data.SWATCH_IDS
 import app.spent.data.dateShort
 import app.spent.data.formatMoney
+import app.spent.ui.theme.fadeUpOnAppear
 import app.spent.data.plainAmount
 import app.spent.data.toIsoStart
 import app.spent.data.toLocalDate
@@ -181,7 +182,7 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
                 if (active.isNotEmpty()) item(key = "hero") {
                     Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(24.dp)) {
                         Text("Left to spend", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(formatMoney(left, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                        Text(formatMoney(Math.round(app.spent.ui.theme.animatedAmount(left.toDouble())), currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                         HeroBar(used, Modifier.padding(top = 14.dp))
                         Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${formatMoney(totalSpent, currency)} spent of ${formatMoney(totalLimit, currency)}", color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
@@ -218,7 +219,7 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
                 } else {
                     item(key = "list") {
                         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            active.forEach { b -> BudgetCard(b, currency) { selectedId = b.id } }
+                            active.forEachIndexed { i, b -> BudgetCard(b, currency, i) { selectedId = b.id } }
                         }
                     }
                 }
@@ -275,11 +276,11 @@ private fun HeroBar(fraction: Float, modifier: Modifier = Modifier, over: Boolea
 }
 
 @Composable
-private fun BudgetCard(b: Budget, currency: String, onClick: () -> Unit) {
+private fun BudgetCard(b: Budget, currency: String, index: Int = 0, onClick: () -> Unit) {
     val c = Spent.colors
     val over = b.spent > b.amount
     val near = !over && b.percentUsed >= 80
-    SurfaceCard(Modifier.fillMaxWidth(), onClick = onClick, color = if (over) c.expenseSubtle else c.surface2) {
+    SurfaceCard(Modifier.fillMaxWidth().then(Modifier.fadeUpOnAppear(index)), onClick = onClick, color = if (over) c.expenseSubtle else c.surface2) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconChip(b.icon, b.color, size = 40.dp, flat = true)

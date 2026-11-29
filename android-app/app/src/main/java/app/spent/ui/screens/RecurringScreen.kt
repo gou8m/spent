@@ -77,6 +77,7 @@ import app.spent.ui.components.SquareIconButton
 import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.ToggleRow
 import app.spent.ui.theme.Spent
+import app.spent.ui.theme.fadeUpOnAppear
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -168,7 +169,7 @@ fun RecurringScreen(container: AppContainer, onBack: () -> Unit) {
                         item(key = "g-$label-$tab") {
                             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 SectionLabel(label, Modifier.padding(horizontal = 4.dp))
-                                items.forEach { r -> RecurringCard(r) { detail = r } }
+                                items.forEachIndexed { i, r -> RecurringCard(r, i) { detail = r } }
                             }
                         }
                     }
@@ -184,7 +185,7 @@ fun RecurringScreen(container: AppContainer, onBack: () -> Unit) {
 }
 
 @Composable
-private fun RecurringCard(r: Recurring, onClick: () -> Unit) {
+private fun RecurringCard(r: Recurring, index: Int = 0, onClick: () -> Unit) {
     val c = Spent.colors
     val days = ChronoUnit.DAYS.between(LocalDate.now(), r.nextOccurrence.toLocalDate())
     val (label, bg, fg) = when {
@@ -194,7 +195,7 @@ private fun RecurringCard(r: Recurring, onClick: () -> Unit) {
         else -> Triple(r.nextOccurrence.toLocalDate().fmtShort(), null, c.textSecondary)
     }
     Row(
-        Modifier.fillMaxWidth().alpha(if (r.isActive) 1f else 0.6f).clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().fadeUpOnAppear(index).alpha(if (r.isActive) 1f else 0.6f).clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

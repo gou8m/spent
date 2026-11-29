@@ -308,7 +308,7 @@ private fun BalanceCard(data: Dashboard, container: AppContainer, onOpenAccounts
         HeroCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Total Balance", color = c.heroText.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.pressable(onOpenAccounts, scaleTo = 0.99f))
-                Text(formatMoney(data.totalBalance, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.32).sp, maxLines = 1)
+                Text(formatMoney(app.spent.ui.theme.animatedAmount(data.totalBalance.toDouble()).let { Math.round(it) }, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.32).sp, maxLines = 1)
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatTile("Income", "+" + formatMoney(data.income, currency), Modifier.weight(1f))
                     StatTile("Spent", "-" + formatMoney(data.expense, currency), Modifier.weight(1f))

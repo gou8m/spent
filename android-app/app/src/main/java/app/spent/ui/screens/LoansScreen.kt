@@ -77,6 +77,7 @@ import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.ToggleRow
 import app.spent.ui.components.pressable
 import app.spent.ui.theme.Spent
+import app.spent.ui.theme.fadeUpOnAppear
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -120,7 +121,7 @@ private fun interestText(rate: Double?, period: String?): String? {
 }
 
 @Composable
-fun LoansScreen(container: AppContainer, onBack: () -> Unit, onOpenTransaction: (String) -> Unit) {
+fun LoansScreen(container: AppContainer, onBack: () -> Unit, initialLoanId: String? = null, onOpenTransaction: (String) -> Unit) {
     val c = Spent.colors
     LaunchedEffect(Unit) { container.repo.loans.start() }
     val state by container.repo.loans.state.collectAsStateWithLifecycle()
@@ -128,7 +129,7 @@ fun LoansScreen(container: AppContainer, onBack: () -> Unit, onOpenTransaction: 
     val currency = container.userCurrency()
     var direction by remember { mutableStateOf("LENT") }
     var filter by remember { mutableStateOf("open") }
-    var selectedId by remember { mutableStateOf<String?>(null) }
+    var selectedId by remember { mutableStateOf(initialLoanId) }
     var adding by remember { mutableStateOf(false) }
     val loans = data?.loans ?: emptyList()
     val rates = data?.rates ?: emptyMap()
@@ -188,7 +189,7 @@ fun LoansScreen(container: AppContainer, onBack: () -> Unit, onOpenTransaction: 
             } else {
                 item(key = "list-$direction-$filter") {
                     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        shown.forEach { loan -> LoanCard(loan, currency, rates, onClick = { selectedId = loan.id }) }
+                        shown.forEachIndexed { i, loan -> LoanCard(loan, currency, rates, i, onClick = { selectedId = loan.id }) }
                     }
                 }
             }
@@ -224,13 +225,13 @@ private fun TotalTile(label: String, amount: Long, interest: Long, currency: Str
 }
 
 @Composable
-private fun LoanCard(loan: LoanSummary, currency: String, rates: Map<String, Double>, onClick: () -> Unit) {
+private fun LoanCard(loan: LoanSummary, currency: String, rates: Map<String, Double>, index: Int, onClick: () -> Unit) {
     val c = Spent.colors
     val st = statusOf(loan)
     val closed = loan.state.status != "OPEN"
     val total = loan.originalAmount + loan.state.interestAccrued
     val paidPct = if (total > 0) loan.state.paidTotal.toDouble() / total * 100 else 0.0
-    SurfaceCard(Modifier.fillMaxWidth(), onClick = onClick) {
+    SurfaceCard(Modifier.fillMaxWidth().fadeUpOnAppear(index), onClick = onClick) {
         Column {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f)) {
@@ -276,7 +277,7 @@ private fun eventLabel(e: LoanEventRow, direction: String) = when (e.kind) {
 }
 
 @Composable
-private fun LoanSheet(container: AppContainer, loan: LoanSummary, currency: String, rates: Map<String, Double>, onClose: () -> Unit, onOpenTransaction: (String) -> Unit) {
+internal fun LoanSheet(container: AppContainer, loan: LoanSummary, currency: String, rates: Map<String, Double>, onClose: () -> Unit, onOpenTransaction: (String) -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     var mode by remember(loan.id) { mutableStateOf("view") }

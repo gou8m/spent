@@ -53,6 +53,7 @@ import app.spent.data.PartiesResponse
 import app.spent.data.PartyItem
 import app.spent.data.PartyMessage
 import app.spent.data.PartyThread
+import app.spent.data.LoanSummary
 import app.spent.data.decimalsFor
 import app.spent.data.dateLong
 import app.spent.data.dateShort
@@ -81,6 +82,7 @@ import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.pressable
 import app.spent.ui.theme.PlusJakarta
 import app.spent.ui.theme.Spent
+import app.spent.ui.theme.fadeUpOnAppear
 import app.spent.ui.theme.swatchFor
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -197,13 +199,13 @@ private fun PartyChip(text: String, warn: Boolean) {
 }
 
 @Composable
-private fun PartyCard(party: PartyItem, currency: String, onOpen: () -> Unit) {
+private fun PartyCard(party: PartyItem, currency: String, index: Int = 0, onOpen: () -> Unit) {
     val c = Spent.colors
     val isPerson = party.kind == "PERSON"
     val owed = party.owedToYou > 0
     val owe = party.youOwe > 0
     val subtitle = if (party.count > 0) "${if (party.lastIncome) "+" else "-"}${formatMoney(party.lastAmount, party.lastCurrency)}" else ""
-    SurfaceCard(Modifier.fillMaxWidth(), onClick = onOpen, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+    SurfaceCard(Modifier.fillMaxWidth().fadeUpOnAppear(index), onClick = onOpen, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             PartyAvatar(party.name, party.key, bank = party.kind == "BANK")
             Column(Modifier.weight(1f)) {
@@ -349,7 +351,7 @@ fun PeopleListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
                                 Column {
                                     PartySectionLabel(title)
                                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        list.forEach { p -> PartyCard(p, currency) { onOpenParty(p.key) } }
+                                        list.forEachIndexed { i, p -> PartyCard(p, currency, i) { onOpenParty(p.key) } }
                                     }
                                 }
                             }
@@ -608,6 +610,8 @@ fun PartyChatScreen(
     var mergeInto by remember { mutableStateOf<String?>(null) }
     var confirmSquare by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
+    var openLoan by remember { mutableStateOf<LoanSummary?>(null) }
+    LaunchedEffect(Unit) { runCatching { container.repo.loans.start() } }
     val listState = rememberLazyListState()
 
     LaunchedEffect(version, refreshKey) {
@@ -784,8 +788,11 @@ fun PartyChatScreen(
                         )
                         list.forEach { m ->
                             Bubble(m, person, t.kind == "BANK", firstName) {
-                                // Loans and payments made outside Spent have no transaction: open the Loans page instead.
-                                if (m.id.startsWith("loan:") || m.id.startsWith("manual:")) onOpenLoans() else onOpenTransaction(m.id)
+                                // Loans and payments made outside Spent have no transaction: open the loan itself.
+                                if (m.id.startsWith("loan:") || m.id.startsWith("manual:")) {
+                                    val l = m.loan
+                                    if (l != null) openLoan = l else onOpenLoans()
+                                } else onOpenTransaction(m.id)
                             }
                         }
                     }
@@ -822,6 +829,16 @@ fun PartyChatScreen(
                     PartyPillButton("I paid", "minus", true, { onAddForParty(t.name, "EXPENSE") }, Modifier.weight(1f))
                 }
             }
+        }
+
+        openLoan?.let { l ->
+            // Always show the freshest copy of the loan once the chat reloads after a payment.
+            val live = t.messages.firstNotNullOfOrNull { m -> m.loan?.takeIf { it.id == l.id } } ?: l
+            LoanSheet(
+                container, live, container.userCurrency(), container.repo.loans.state.value.data?.rates ?: emptyMap(),
+                onClose = { openLoan = null; version++ },
+                onOpenTransaction = { openLoan = null; onOpenTransaction(it) },
+            )
         }
 
         if (menuOpen) {

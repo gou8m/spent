@@ -83,6 +83,7 @@ import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.SwatchPicker
 import app.spent.ui.components.ToggleRow
 import app.spent.ui.theme.Spent
+import app.spent.ui.theme.fadeUpOnAppear
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
@@ -157,13 +158,13 @@ fun GoalsScreen(container: AppContainer, onBack: () -> Unit) {
             item(key = "all") {
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("All goals", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { (active + completed).forEach { g -> GoalCard(g) { open = g } } }
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { (active + completed).forEachIndexed { i, g -> GoalCard(g, i) { open = g } } }
                 }
             }
             if (archived.isNotEmpty()) item(key = "archived") {
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Text("Archived", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Column(Modifier.alpha(0.6f), verticalArrangement = Arrangement.spacedBy(10.dp)) { archived.forEach { g -> GoalCard(g) { open = g } } }
+                    Column(Modifier.alpha(0.6f), verticalArrangement = Arrangement.spacedBy(10.dp)) { archived.forEachIndexed { i, g -> GoalCard(g, i) { open = g } } }
                 }
             }
         }
@@ -174,10 +175,10 @@ fun GoalsScreen(container: AppContainer, onBack: () -> Unit) {
 }
 
 @Composable
-private fun GoalCard(g: Goal, onClick: () -> Unit) {
+private fun GoalCard(g: Goal, index: Int = 0, onClick: () -> Unit) {
     val c = Spent.colors
     if (g.status == "COMPLETED") {
-        SurfaceCard(Modifier.fillMaxWidth(), onClick = onClick, color = c.accentSubtle) {
+        SurfaceCard(Modifier.fillMaxWidth().fadeUpOnAppear(index), onClick = onClick, color = c.accentSubtle) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.accent), contentAlignment = Alignment.Center) { LucideIcon("check", size = 22.dp, tint = c.textOnAccent, strokeWidth = 2.5f) }
                 Column(Modifier.weight(1f)) {
@@ -188,7 +189,7 @@ private fun GoalCard(g: Goal, onClick: () -> Unit) {
         }
         return
     }
-    SurfaceCard(Modifier.fillMaxWidth(), onClick = onClick) {
+    SurfaceCard(Modifier.fillMaxWidth().fadeUpOnAppear(index), onClick = onClick) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconChip(g.icon, g.color, size = 52.dp)

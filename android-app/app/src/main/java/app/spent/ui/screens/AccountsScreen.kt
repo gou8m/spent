@@ -32,6 +32,8 @@ import app.spent.ui.components.LucideIcon
 import app.spent.ui.components.StatTile
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+import app.spent.ui.theme.fadeUpOnAppear
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,7 +65,7 @@ import app.spent.ui.components.pressable
 import app.spent.ui.theme.Spent
 
 @Composable
-fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () -> Unit, onOpenTransaction: (String) -> Unit) {
+fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () -> Unit, onSeeAllTransactions: (String) -> Unit = {}, onOpenTransaction: (String) -> Unit) {
     val c = Spent.colors
     LaunchedEffect(Unit) { container.repo.accounts.start() }
     val state by container.repo.accounts.state.collectAsStateWithLifecycle()
@@ -116,7 +118,7 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
                     Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(24.dp),
                 ) {
                     Text("Net worth", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(formatMoney(assets - owed, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+                    Text(formatMoney(app.spent.ui.theme.animatedAmount((assets - owed).toDouble()).roundToLong(), currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatTile("Assets", formatMoney(assets, currency), Modifier.weight(1f))
                         StatTile("Owed", formatMoney(owed, currency), Modifier.weight(1f))
@@ -133,7 +135,7 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
                     scope.launch { container.repo.act("reorderAccountsAction", order.map { it.id }) }
                 }
                 itemsIndexed(order, key = { _, a -> "o-" + a.id }) { i, a ->
-                    AccountCard(a, reserves[a.id]?.reserved, onClick = {}, reorder = ReorderControls(
+                    AccountCard(a, reserves[a.id]?.reserved, onClick = {}, index = i, reorder = ReorderControls(
                         up = if (i > 0) ({ move(i, -1) }) else null,
                         down = if (i < order.size - 1) ({ move(i, 1) }) else null,
                     ))
@@ -145,7 +147,7 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
                 item(key = "g-$title") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SectionLabel(title, Modifier.padding(horizontal = 24.dp))
-                        list.forEach { a -> AccountCard(a, reserves[a.id]?.reserved, onClick = { selected = a }) }
+                        list.forEachIndexed { i, a -> AccountCard(a, reserves[a.id]?.reserved, onClick = { selected = a }, index = i) }
                     }
                 }
             }
@@ -165,7 +167,7 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
                         modifier = Modifier.padding(horizontal = 12.dp).padding(top = 8.dp).pressable({ showArchived = !showArchived }, scaleTo = 0.95f).padding(12.dp),
                     )
                 }
-                if (showArchived) items(archived, key = { "a-" + it.id }) { a -> AccountCard(a, reserves[a.id]?.reserved, onClick = { selected = a }) }
+                if (showArchived) itemsIndexed(archived, key = { _, a -> "a-" + a.id }) { i, a -> AccountCard(a, reserves[a.id]?.reserved, onClick = { selected = a }, index = i) }
             }
         }
     }
@@ -178,6 +180,7 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
             onEdit = { editing = a; selected = null },
             onOpenTransaction = { selected = null; onOpenTransaction(it) },
             onChanged = { selected = null },
+            onSeeAll = { id -> selected = null; onSeeAllTransactions(id) },
         )
     }
     editing?.let { a -> AccountFormSheet(container, a, onClose = { editing = null }, onSaved = { editing = null }) }
@@ -187,7 +190,7 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
 class ReorderControls(val up: (() -> Unit)?, val down: (() -> Unit)?)
 
 @Composable
-private fun AccountCard(a: Account, held: Long?, onClick: () -> Unit, reorder: ReorderControls? = null) {
+private fun AccountCard(a: Account, held: Long?, onClick: () -> Unit, index: Int = 0, reorder: ReorderControls? = null) {
     val c = Spent.colors
     val typeLabel = ACCOUNT_TYPES.firstOrNull { it.value == a.type }?.label ?: a.type
     val credit = a.type == "CREDIT_CARD"
@@ -201,7 +204,7 @@ private fun AccountCard(a: Account, held: Long?, onClick: () -> Unit, reorder: R
     } + if (a.isArchived) " · Archived" else ""
     val balance = a.balance ?: a.startingBalance
     val pct = if (hasLimit && limit!! > 0) ((-balance).toDouble() / limit * 100).coerceIn(0.0, 100.0) else 0.0
-    SurfaceCard(Modifier.padding(horizontal = 20.dp).alpha(if (a.isArchived) 0.6f else 1f), onClick = if (reorder == null) onClick else null) {
+    SurfaceCard(Modifier.fadeUpOnAppear(index).padding(horizontal = 20.dp).alpha(if (a.isArchived) 0.6f else 1f), onClick = if (reorder == null) onClick else null) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconChip(a.icon, a.color, size = 52.dp, flat = true)

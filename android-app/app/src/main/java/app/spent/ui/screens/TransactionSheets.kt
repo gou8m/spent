@@ -704,7 +704,7 @@ fun TransactionFormSheet(
     party: PartyHint? = null,
     /** Edit mode only: back to the details view (Discard). Falls back to closing the sheet. */
     onDiscard: (() -> Unit)? = null,
-    /** TODO(groups): called with the new expense's id after saving with the Split chip on, so the Groups screen can open its "split with a group" sheet. */
+    /** Called with the new expense's id after saving with the Split chip on, to open the "Split with a group" sheet. */
     onSplit: (String) -> Unit = {},
 ) {
     val isEdit = editing != null && !asNew
@@ -1306,7 +1306,7 @@ fun TransactionDetailSheet(
     onOpenLoan: (String) -> Unit = {},
     /** "Open group to change it": open this group. */
     onOpenGroup: (String) -> Unit = {},
-    /** TODO(groups): "Split with a group": open the Groups screen's split sheet for this transaction. */
+    /** "Split with a group": open the split sheet for this transaction. */
     onSplit: (String) -> Unit = {},
 ) {
     val c = Spent.colors

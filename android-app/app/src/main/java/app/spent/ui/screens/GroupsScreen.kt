@@ -91,6 +91,7 @@ import app.spent.ui.components.pressable
 import app.spent.ui.components.sanitizeAmount
 import app.spent.ui.theme.PlusJakarta
 import app.spent.ui.theme.Spent
+import app.spent.ui.theme.fadeUpOnAppear
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -107,11 +108,11 @@ private val GROUP_CURRENCIES = listOf(
 private fun numText(d: Double): String = BigDecimal(d).setScale(2, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
 
 @Composable
-private fun GroupCard(group: GroupListItem, onOpen: () -> Unit) {
+private fun GroupCard(group: GroupListItem, index: Int = 0, onOpen: () -> Unit) {
     val c = Spent.colors
     val owed = group.youNet > 0
     val owe = group.youNet < 0
-    SurfaceCard(Modifier.fillMaxWidth(), onClick = onOpen, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+    SurfaceCard(Modifier.fillMaxWidth().fadeUpOnAppear(index), onClick = onOpen, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             GradientTile(52.dp) { LucideIcon("users", size = 24.dp, tint = c.textOnAccent) }
             Column(Modifier.weight(1f)) {
@@ -176,13 +177,13 @@ fun GroupsListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
             item(key = "live") {
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        live.forEach { g -> GroupCard(g) { onOpenGroup(g.id) } }
+                        live.forEachIndexed { i, g -> GroupCard(g, i) { onOpenGroup(g.id) } }
                     }
                     if (archived.isNotEmpty()) {
                         Column {
                             PartySectionLabel("Archived")
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                archived.forEach { g -> GroupCard(g) { onOpenGroup(g.id) } }
+                                archived.forEachIndexed { i, g -> GroupCard(g, i) { onOpenGroup(g.id) } }
                             }
                         }
                     }
@@ -536,8 +537,16 @@ private fun CenterChip(label: String, selected: Boolean, onClick: () -> Unit, mo
 
 private val SPLIT_TYPES = listOf("EQUAL" to "Equally", "EXACT" to "Exact", "PERCENT" to "Percent", "SHARES" to "Shares")
 
+/** A saved expense being shared with a group (the web's FromTransaction). */
+internal data class FromTransaction(val id: String, val title: String, val amount: Long, val date: String)
+
+/**
+ * Add or edit a group expense. [fromTransaction] turns a transaction you already saved into the shared expense:
+ * its amount is fixed and it was paid by you. With [sheet] false the form is drawn inside a sheet of the caller's
+ * (the "Split with a group" sheet), with [headerExtra] under the title.
+ */
 @Composable
-private fun ExpenseSheet(
+internal fun ExpenseSheet(
     container: AppContainer,
     group: GroupDetail,
     expense: GroupExpense?,
@@ -545,6 +554,10 @@ private fun ExpenseSheet(
     categories: List<app.spent.data.Category>,
     onClose: () -> Unit,
     onDone: () -> Unit,
+    fromTransaction: FromTransaction? = null,
+    sheet: Boolean = true,
+    formHeight: androidx.compose.ui.unit.Dp = 700.dp,
+    headerExtra: @Composable () -> Unit = {},
 ) {
     val c = Spent.colors
     val context = LocalContext.current
@@ -552,11 +565,11 @@ private fun ExpenseSheet(
     val currency = group.currency
     val active = group.members.filter { !it.removed }
     val editing = expense != null
-    val linked = expense?.transactionId != null
+    val linked = expense?.transactionId != null || fromTransaction != null
 
-    var title by remember { mutableStateOf(expense?.title ?: "") }
-    var amount by remember { mutableStateOf(expense?.let { plainAmount(it.total, currency) } ?: "") }
-    var date by remember { mutableStateOf(expense?.date?.toLocalDate() ?: LocalDate.now()) }
+    var title by remember { mutableStateOf(expense?.title ?: fromTransaction?.title ?: "") }
+    var amount by remember { mutableStateOf(expense?.let { plainAmount(it.total, currency) } ?: fromTransaction?.let { plainAmount(it.amount, currency) } ?: "") }
+    var date by remember { mutableStateOf(expense?.date?.toLocalDate() ?: fromTransaction?.date?.toLocalDate() ?: LocalDate.now()) }
     var paidById by remember { mutableStateOf(expense?.paidById ?: group.youId) }
     var type by remember { mutableStateOf(expense?.splitType ?: "EQUAL") }
     var included by remember { mutableStateOf(expense?.shares?.map { it.memberId }?.toSet() ?: active.map { it.id }.toSet()) }
@@ -573,7 +586,7 @@ private fun ExpenseSheet(
     }
     var note by remember { mutableStateOf(expense?.note ?: "") }
     val matching = accounts.filter { it.currency == currency }
-    var accountOn by remember { mutableStateOf(!editing && matching.isNotEmpty()) }
+    var accountOn by remember { mutableStateOf(!editing && fromTransaction == null && matching.isNotEmpty()) }
     var accountId by remember { mutableStateOf(matching.firstOrNull()?.id ?: "") }
     var categoryId by remember {
         mutableStateOf(categories.firstOrNull { Regex("din|food|eat|restaurant", RegexOption.IGNORE_CASE).containsMatchIn(it.name) }?.id ?: categories.firstOrNull()?.id ?: "")
@@ -584,7 +597,7 @@ private fun ExpenseSheet(
     var deleting by remember { mutableStateOf(false) }
 
     val youPay = paidById == group.youId
-    val totalMinor = if (amount.isNotEmpty()) toMinor(amount.toDoubleOrNull() ?: 0.0, currency) else 0L
+    val totalMinor = if (fromTransaction != null) fromTransaction.amount else if (amount.isNotEmpty()) toMinor(amount.toDoubleOrNull() ?: 0.0, currency) else 0L
     val entries = active.filter { it.id in included }.map { m ->
         val n = values[m.id]?.toDoubleOrNull() ?: 0.0
         SplitEntry(m.id, if (type == "EXACT") toMinor(n, currency).toDouble() else if (type == "EQUAL") null else n)
@@ -649,11 +662,12 @@ private fun ExpenseSheet(
             },
         )
         if (note.isNotBlank()) payload["note"] = note.trim()
+        if (fromTransaction != null) payload["fromTransactionId"] = fromTransaction.id
         scope.launch {
             val problemText = if (expense != null) {
                 container.repo.act("updateExpenseAction", expense.id, payload)
             } else {
-                if (accountOn && youPay) {
+                if (accountOn && youPay && fromTransaction == null) {
                     payload["accountId"] = accountId
                     payload["categoryId"] = categoryId
                 }
@@ -663,20 +677,21 @@ private fun ExpenseSheet(
             if (problemText != null) {
                 error = problemText
             } else {
-                toast(context, if (editing) "Expense updated" else "Expense added")
+                toast(context, if (editing) "Expense updated" else if (fromTransaction != null) "Split with ${group.name}" else "Expense added")
                 onClose()
                 onDone()
             }
         }
     }
 
-    SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().height(700.dp)) {
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().height(formHeight)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SheetTitleRow(if (editing) "Edit expense" else "Add expense", onClose)
+                SheetTitleRow(if (editing) "Edit expense" else if (fromTransaction != null) "Split with a group" else "Add expense", onClose)
+                headerExtra()
                 PillField("What was it for", title, { title = it }, placeholder = "e.g. Dinner")
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PillField("Amount ($currency)", amount, { amount = sanitizeAmount(it, currency) }, Modifier.weight(1f), placeholder = "0.00", keyboardType = KeyboardType.Decimal)
+                    PillField("Amount ($currency)", amount, { if (fromTransaction == null) amount = sanitizeAmount(it, currency) }, Modifier.weight(1f).alpha(if (fromTransaction != null) 0.5f else 1f), placeholder = "0.00", keyboardType = KeyboardType.Decimal)
                     DateField("Date", date, { date = it }, Modifier.weight(1f))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -728,7 +743,7 @@ private fun ExpenseSheet(
                 }
                 if (hint != null) Text(hint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 0.dp))
 
-                if (!editing && matching.isNotEmpty() && youPay) {
+                if (!editing && fromTransaction == null && matching.isNotEmpty() && youPay) {
                     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("wallet", size = 20.dp, tint = c.accentHover) }
@@ -772,6 +787,8 @@ private fun ExpenseSheet(
             }
         }
     }
+
+    if (sheet) SpentSheet(onDismiss = onClose) { body() } else body()
 
     if (confirmDelete && expense != null) {
         ConfirmDialog(

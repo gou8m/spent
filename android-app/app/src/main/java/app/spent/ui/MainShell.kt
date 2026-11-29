@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -170,6 +172,8 @@ fun MainShell(container: AppContainer) {
     var addOpen by remember { mutableStateOf(false) }
     var editTx by remember { mutableStateOf<app.spent.data.Transaction?>(null) }
     var duplicateOf by remember { mutableStateOf<app.spent.data.Transaction?>(null) }
+    var splitTx by remember { mutableStateOf<String?>(null) }
+    var addDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -279,7 +283,17 @@ fun MainShell(container: AppContainer) {
             composable("${Routes.GROUP}/{id}") { e ->
                 app.spent.ui.screens.GroupDetailScreen(container, e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
             }
-            composable(Routes.ACCOUNTS) { AccountsScreen(container, onBack = { nav.switchTab(Routes.HOME) }, onOpenLoans = { nav.navigate(Routes.LOANS) }) { openTx = it } }
+            composable(Routes.ACCOUNTS) {
+                AccountsScreen(
+                    container,
+                    onBack = { nav.switchTab(Routes.HOME) },
+                    onOpenLoans = { nav.navigate(Routes.LOANS) },
+                    onSeeAllTransactions = { id ->
+                        app.spent.data.PendingFilter.request(app.spent.data.PendingFilter.Request(accountId = id))
+                        nav.switchTab(Routes.TRANSACTIONS)
+                    },
+                ) { openTx = it }
+            }
             composable(Routes.SETTINGS) {
                 SettingsScreen(
                     container,
@@ -295,17 +309,37 @@ fun MainShell(container: AppContainer) {
             composable(Routes.BUDGETS) { BudgetsScreen(container) { nav.popBackStack() } }
             composable(Routes.GOALS) { GoalsScreen(container) { nav.popBackStack() } }
             composable(Routes.RECURRING) { RecurringScreen(container) { nav.popBackStack() } }
-            composable(Routes.CALENDAR) { CalendarScreen(container, { nav.popBackStack() }, onOpenTransaction = { openTx = it }, onAddTransaction = { addOpen = true }) }
-            composable(Routes.REPORTS) { ReportsScreen(container, { nav.popBackStack() }, onSeeAll = { nav.switchTab(Routes.TRANSACTIONS) }) }
-            composable(Routes.NOTIFICATIONS) { NotificationsScreen(container) { nav.popBackStack() } }
-            composable(Routes.LOANS) { app.spent.ui.screens.LoansScreen(container, { nav.popBackStack() }) { openTx = it } }
+            composable(Routes.CALENDAR) { CalendarScreen(container, { nav.popBackStack() }, onOpenTransaction = { openTx = it }, onAddTransaction = { addDate = it; addOpen = true }) }
+            composable(Routes.REPORTS) {
+                ReportsScreen(container, { nav.popBackStack() }, onSeeAll = { from, to ->
+                    app.spent.data.PendingFilter.request(app.spent.data.PendingFilter.Request(type = "EXPENSE", dateFrom = from, dateTo = to))
+                    nav.switchTab(Routes.TRANSACTIONS)
+                })
+            }
+            composable(Routes.NOTIFICATIONS) {
+                NotificationsScreen(container, onNavigate = { target -> runCatching { if (isTabRoute(target)) nav.switchTab(target) else nav.navigate(target) } }) { nav.popBackStack() }
+            }
+            composable(
+                "${Routes.LOANS}?loan={loan}",
+                arguments = listOf(navArgument("loan") { type = NavType.StringType; nullable = true; defaultValue = null }),
+            ) { e ->
+                app.spent.ui.screens.LoansScreen(container, { nav.popBackStack() }, initialLoanId = e.arguments?.getString("loan")) { openTx = it }
+            }
             composable(Routes.CONTACT) { app.spent.ui.screens.ContactScreen(container) { nav.popBackStack() } }
             composable(Routes.PROFILE) { ProfileScreen(container) { nav.popBackStack() } }
             composable(Routes.PREFERENCES) { PreferencesScreen(container) { nav.popBackStack() } }
             composable(Routes.BACKUP) { BackupScreen(container) { nav.popBackStack() } }
             composable(Routes.GET_STARTED) { app.spent.ui.screens.GetStartedScreen(onDone = { nav.popBackStack() }) }
             composable(Routes.ABOUT) { AboutScreen { nav.popBackStack() } }
-            composable(Routes.CATEGORIES) { app.spent.ui.screens.CategoriesScreen(container) { nav.popBackStack() } }
+            composable(Routes.CATEGORIES) {
+                app.spent.ui.screens.CategoriesScreen(
+                    container,
+                    onSeeAll = { cat ->
+                        app.spent.data.PendingFilter.request(app.spent.data.PendingFilter.Request(categoryId = cat.id, type = cat.type))
+                        nav.switchTab(Routes.TRANSACTIONS)
+                    },
+                ) { nav.popBackStack() }
+            }
         }
 
         if (menuOpen) {
@@ -329,16 +363,31 @@ fun MainShell(container: AppContainer) {
                 onEdit = { openTx = null; editTx = it },
                 onDuplicate = { openTx = null; duplicateOf = it },
                 onDeleted = { openTx = null; txRefresh++ },
+                onOpenLoan = { loanId -> nav.navigate("${Routes.LOANS}?loan=${android.net.Uri.encode(loanId)}") },
+                onOpenGroup = { groupId -> nav.navigate("${Routes.GROUP}/${android.net.Uri.encode(groupId)}") },
+                onSplit = { splitTx = it },
             )
         }
         editTx?.let { t ->
-            app.spent.ui.screens.TransactionFormSheet(container, t, t.type, onClose = { editTx = null }, onSaved = { editTx = null; txRefresh++ })
+            app.spent.ui.screens.TransactionFormSheet(container, t, t.type, onClose = { editTx = null }, onSaved = { editTx = null; txRefresh++ }, onDiscard = { editTx = null; openTx = t.id }, onSplit = { splitTx = it })
         }
         duplicateOf?.let { t ->
-            app.spent.ui.screens.TransactionFormSheet(container, t, t.type, onClose = { duplicateOf = null }, onSaved = { duplicateOf = null; txRefresh++ }, asNew = true)
+            app.spent.ui.screens.TransactionFormSheet(container, t, t.type, onClose = { duplicateOf = null }, onSaved = { duplicateOf = null; txRefresh++ }, asNew = true, onSplit = { splitTx = it })
+        }
+        splitTx?.let { id ->
+            app.spent.ui.screens.SplitFromTransactionSheet(
+                container,
+                id,
+                onClose = { splitTx = null },
+                onCreateGroup = {
+                    app.spent.data.PendingFilter.openView("groups")
+                    nav.switchTab(Routes.TRANSACTIONS)
+                },
+                onDone = { txRefresh++ },
+            )
         }
         if (addOpen) {
-            app.spent.ui.screens.TransactionFormSheet(container, null, addType, onClose = { addOpen = false; addType = "EXPENSE" }, onSaved = { addOpen = false; addType = "EXPENSE"; txRefresh++ })
+            app.spent.ui.screens.TransactionFormSheet(container, null, addType, onClose = { addOpen = false; addType = "EXPENSE"; addDate = null }, onSaved = { addOpen = false; addType = "EXPENSE"; addDate = null; txRefresh++ }, defaultDate = addDate, onSplit = { splitTx = it })
         }
 
         AnimatedVisibility(
