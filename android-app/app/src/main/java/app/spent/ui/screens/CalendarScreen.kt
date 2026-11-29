@@ -299,8 +299,8 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
     selected?.let { day ->
         val info = days[day]
         SpentSheet(onDismiss = { selected = null }) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(day.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH)), color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                app.spent.ui.components.SheetTitleRow(day.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH))) { selected = null }
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (info != null && info.count > 0) "Net for the day" else "Nothing recorded", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     if (info != null && info.count > 0) {

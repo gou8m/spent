@@ -304,8 +304,8 @@ internal fun LoanSheet(container: AppContainer, loan: LoanSummary, currency: Str
         return
     }
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text(loan.title, color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            app.spent.ui.components.SheetTitleRow(loan.title, onClose)
             LoanOverview(loan, currency, rates[loan.currency], onRemovePayment = { removePayment = it }, onOpenTransaction = onOpenTransaction)
             AnimatedContent(mode, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "loanMode") { m ->
                 if (m == "settle") {
@@ -363,8 +363,8 @@ internal fun LoanSheet(container: AppContainer, loan: LoanSummary, currency: Str
 private fun ConfirmSheet(title: String, text: String, confirm: String, busy: Boolean, onClose: () -> Unit, onConfirm: () -> Unit) {
     val c = Spent.colors
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(title, color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            app.spent.ui.components.SheetTitleRow(title, onClose)
             Text(text, color = c.textSecondary, fontSize = 14.sp, lineHeight = 20.sp)
             SecondaryButton(confirm, onConfirm, Modifier.fillMaxWidth(), destructive = true, enabled = !busy)
             SecondaryButton("Cancel", onClose, Modifier.fillMaxWidth())
@@ -552,8 +552,10 @@ private fun EditTermsSheet(container: AppContainer, loan: LoanSummary, onClose: 
 }
 
 @Composable
-private fun AddLoanSheet(container: AppContainer, defaultDirection: String, currency: String, onClose: () -> Unit, onCreated: (String) -> Unit) {
+internal fun AddLoanSheet(container: AppContainer, defaultDirection: String, currency: String, onClose: () -> Unit, onCreated: (String) -> Unit) {
+    val c = Spent.colors
     val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var direction by remember { mutableStateOf(defaultDirection) }
     var who by remember { mutableStateOf("") }
     var counterparty by remember { mutableStateOf("FRIEND") }
@@ -562,65 +564,131 @@ private fun AddLoanSheet(container: AppContainer, defaultDirection: String, curr
     var interestOn by remember { mutableStateOf(false) }
     var rate by remember { mutableStateOf("") }
     var period by remember { mutableStateOf("YEAR") }
-    var dueOn by remember { mutableStateOf(false) }
+    var showDue by remember { mutableStateOf(false) }
     var due by remember { mutableStateOf(LocalDate.now().plusDays(30)) }
+    var showCurrency by remember { mutableStateOf(false) }
     var loanCurrency by remember { mutableStateOf(currency) }
-    var otherCurrency by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var errors by remember { mutableStateOf(mapOf<String, String>()) }
     var saving by remember { mutableStateOf(false) }
-    FormSheet(
-        "Add an existing loan",
-        onClose,
-        onSave = {
-            val value = amount.toDoubleOrNull()
-            when {
-                who.isBlank() -> { error = "Enter who it is with"; return@FormSheet }
-                value == null || value <= 0 -> { error = "Enter an amount above 0"; return@FormSheet }
-                interestOn && (rate.toDoubleOrNull() ?: 0.0) <= 0 -> { error = "Enter the interest rate"; return@FormSheet }
+    val borrowed = direction == "BORROWED"
+    val amountMinor = toMinor(amount.toDoubleOrNull() ?: 0.0, loanCurrency)
+    val rateNum = rate.toDoubleOrNull() ?: 0.0
+    // What the loan comes to today, worked out as the details are typed (the website's preview).
+    val preview = if (amountMinor > 0) {
+        val terms = app.spent.data.LoanTerms(principal = amountMinor, startDate = started.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toString(), interestRate = if (interestOn && rateNum > 0) rateNum else null, interestPeriod = if (interestOn && rateNum > 0) period else null)
+        computeLoan(terms, emptyList(), LocalDate.now())
+    } else null
+    val perDay = if (interestOn && rateNum > 0 && amountMinor > 0) Math.round(amountMinor * rateNum / 100.0 / (if (period == "MONTH") 30.0 else 365.0)) else 0L
+
+    fun save() {
+        val found = mutableMapOf<String, String>()
+        if (who.isBlank()) found["who"] = "Enter who it is with"
+        if (amountMinor <= 0) found["amount"] = "Enter an amount above 0"
+        if (interestOn && rateNum <= 0) found["rate"] = "Enter an interest rate above 0"
+        errors = found
+        if (found.isNotEmpty()) return
+        saving = true
+        scope.launch {
+            val problem = container.repo.act(
+                "createStandaloneLoanAction",
+                mapOf(
+                    "direction" to direction,
+                    "title" to who.trim(),
+                    "amount" to (amount.toDoubleOrNull() ?: 0.0),
+                    "currency" to loanCurrency,
+                    "startDate" to started.toString(),
+                    "dueDate" to if (showDue) due.toString() else null,
+                    "counterpartyType" to if (borrowed) counterparty else null,
+                    "interestRate" to if (interestOn && rateNum > 0) rateNum else null,
+                    "interestPeriod" to if (interestOn && rateNum > 0) period else null,
+                ),
+            )
+            saving = false
+            if (problem == null) {
+                toast(context, "Loan added")
+                onCreated(direction)
+            } else {
+                val field = when {
+                    Regex("who", RegexOption.IGNORE_CASE).containsMatchIn(problem) -> "who"
+                    Regex("amount|large", RegexOption.IGNORE_CASE).containsMatchIn(problem) -> "amount"
+                    Regex("rate|month or per year", RegexOption.IGNORE_CASE).containsMatchIn(problem) -> "rate"
+                    Regex("start", RegexOption.IGNORE_CASE).containsMatchIn(problem) -> "startDate"
+                    Regex("due", RegexOption.IGNORE_CASE).containsMatchIn(problem) -> "dueDate"
+                    else -> ""
+                }
+                if (field.isNotEmpty()) errors = mapOf(field to problem) else toast(context, problem)
             }
-            saving = true
-            scope.launch {
-                val problem = container.repo.act(
-                    "createStandaloneLoanAction",
-                    mapOf(
-                        "direction" to direction,
-                        "title" to who.trim(),
-                        "amount" to value,
-                        "currency" to loanCurrency,
-                        "startDate" to started.toString(),
-                        "dueDate" to if (dueOn) due.toString() else null,
-                        "counterpartyType" to if (direction == "BORROWED") counterparty else null,
-                        "interestRate" to if (interestOn) rate.toDoubleOrNull() else null,
-                        "interestPeriod" to if (interestOn) period else null,
-                    ),
-                )
-                saving = false
-                if (problem != null) error = problem else onCreated(direction)
+        }
+    }
+
+    SpentSheet(onDismiss = onClose) {
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.padding(horizontal = 24.dp)) { app.spent.ui.components.SheetTitleRow("Add an existing loan", onClose) }
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                Segmented(listOf("BORROWED" to "I owe", "LENT" to "They owe me"), direction, { direction = it })
+                PillField(if (borrowed) "Borrowed from" else "Lent to", who, { who = it; errors = errors - "who" }, placeholder = "e.g. Suresh, a bank", error = errors["who"])
+                Reveal(borrowed, gap = false) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SectionLabel("Who is it", Modifier.padding(start = 4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("FRIEND" to "Friend", "FAMILY" to "Family", "LENDER" to "Lender", "BANK" to "Bank").forEach { (v, l) ->
+                                SelectChip(l, counterparty == v, { counterparty = v }, Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    AmountField(amount, { amount = it; errors = errors - "amount" }, loanCurrency, Modifier.weight(1f), label = "Amount", error = errors["amount"])
+                    DateField(if (borrowed) "Taken on" else "Given on", started, { started = it }, Modifier.weight(1f))
+                }
+                if (errors["startDate"] != null) Text(errors["startDate"]!!, color = c.expense, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp)) {
+                    LoanInterestFields(borrowed, interestOn, { interestOn = it }, rate, { rate = it; errors = errors - "rate" }, period, { period = it }, amountMinor, loanCurrency, errors["rate"])
+                }
+                Reveal(preview != null, gap = false) {
+                    val pv = preview
+                    if (pv != null) {
+                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.accentSubtle).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.accent), contentAlignment = Alignment.Center) { LucideIcon("calculator", size = 18.dp, tint = c.textOnAccent) }
+                            Text(
+                                if (pv.interestOutstanding > 0) "By today: ${formatMoney(pv.interestOutstanding, loanCurrency)} interest, ${formatMoney(pv.outstanding, loanCurrency)} in all, about ${formatMoney(perDay, loanCurrency)} more each day."
+                                else "No interest. ${if (borrowed) "You owe" else "They owe you"} ${formatMoney(pv.outstanding, loanCurrency)}.",
+                                color = c.accentHover, fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel("More details", Modifier.padding(start = 4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DetailChip("calendar-clock", "Repay by", showDue, Modifier.weight(1f)) { showDue = !showDue }
+                        DetailChip("coins", "Currency", showCurrency, Modifier.weight(1f)) { showCurrency = !showCurrency }
+                    }
+                }
+                Reveal(showDue, gap = false) {
+                    DetailCard("calendar-clock", if (borrowed) "Repay by" else "Return by", "Reminders start the day before.", onRemove = { showDue = false }) {
+                        DateField(null, due, { due = it })
+                        if (errors["dueDate"] != null) Text(errors["dueDate"]!!, color = c.expense, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Reveal(showCurrency, gap = false) {
+                    DetailCard("coins", "Currency", "The loan keeps its own currency.", onRemove = { showCurrency = false }) {
+                        app.spent.ui.components.SelectField(null, loanCurrency, CURRENCY_CODES.map { it to it }, { loanCurrency = it })
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("shield-check", size = 18.dp, tint = c.accentHover) }
+                    Text("No transaction is created and no account balance changes.", color = c.textSecondary, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
-        },
-        saveLabel = "Add loan",
-        saving = saving,
-        error = error,
-        height = 700,
-    ) {
-        Segmented(listOf("LENT" to "I lent", "BORROWED" to "I borrowed"), direction, { direction = it })
-        PillField(if (direction == "LENT") "Who did you lend to" else "Who did you borrow from", who, { who = it })
-        if (direction == "BORROWED") {
-            ChipFlow { listOf("FRIEND" to "Friend", "FAMILY" to "Family", "LENDER" to "Lender", "BANK" to "Bank").forEach { (v, l) -> SelectChip(l, counterparty == v, { counterparty = v }) } }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+            Box(Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 14.dp)) {
+                PrimaryButton(if (saving) "Saving\u2026" else "Save loan", { if (!saving) save() }, loading = saving, icon = "handshake", large = true)
+            }
         }
-        AmountField(amount, { amount = it }, loanCurrency, label = "Amount")
-        DateField("Started", started, { started = it })
-        ChipFlow {
-            SelectChip("Repay-by date", dueOn, { dueOn = !dueOn })
-            SelectChip("Interest", interestOn, { interestOn = !interestOn })
-            SelectChip(if (otherCurrency) "Currency: $loanCurrency" else "Other currency", otherCurrency, { otherCurrency = !otherCurrency; if (!otherCurrency) loanCurrency = currency })
-        }
-        if (dueOn) DateField("Repay by", due, { due = it })
-        if (interestOn) {
-            PillField("Rate (%)", rate, { rate = it.filter { ch -> ch.isDigit() || ch == '.' } }, keyboardType = KeyboardType.Decimal)
-            Segmented(listOf("MONTH" to "Per month", "YEAR" to "Per year"), period, { period = it })
-        }
-        if (otherCurrency) ChipFlow { CURRENCY_CODES.forEach { code -> SelectChip(code, loanCurrency == code, { loanCurrency = code }) } }
     }
 }
 

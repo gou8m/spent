@@ -380,7 +380,7 @@ private class InsightTx(val id: String, val title: String, val amount: Long, val
 
 /** What a category is doing (web category-detail.tsx): this month against last, six months, budgets, recent, actions. */
 @Composable
-private fun CategoryDetailSheet(
+internal fun CategoryDetailSheet(
     container: AppContainer,
     category: Category,
     all: List<Category>,

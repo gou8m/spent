@@ -30,6 +30,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import app.spent.ui.components.SelectField
+import app.spent.ui.components.DateField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -409,8 +411,9 @@ private fun UpcomingAccordion(items: List<Transaction>, balances: Map<String, Lo
 }
 
 @Composable
-private fun FilterSheet(container: AppContainer, vm: TransactionsViewModel, start: TxFilters, onClose: () -> Unit, onApply: (TxFilters) -> Unit) {
+internal fun FilterSheet(container: AppContainer, vm: TransactionsViewModel, start: TxFilters, onClose: () -> Unit, onApply: (TxFilters) -> Unit) {
     val c = Spent.colors
+    LaunchedEffect(Unit) { container.repo.bootstrap.start() }
     val boot by container.repo.bootstrap.state.collectAsStateWithLifecycle()
     val data = boot.data
     var draft by remember { mutableStateOf(start) }
@@ -419,63 +422,68 @@ private fun FilterSheet(container: AppContainer, vm: TransactionsViewModel, star
         delay(250)
         count = vm.countFor(draft)
     }
-    val categories = remember(data) { ((data?.expenseCategories ?: emptyList()) + (data?.incomeCategories ?: emptyList())) }
+    val accounts = data?.accounts.orEmpty().filter { !it.isArchived }
+    val categories = remember(data) { ((data?.expenseCategories ?: emptyList()) + (data?.incomeCategories ?: emptyList())).filter { !it.isArchived } }
+    val tags = data?.tags.orEmpty()
+    val custom = draft.datePreset == "custom"
     FormSheet(
         title = "Filters",
         onClose = onClose,
         onSave = { onApply(draft) },
-        saveLabel = "Show ${count ?: "…"} results",
-        height = 640,
+        saveLabel = "Show ${count ?: "\u2026"} results",
+        inlineExtra = true,
         extraActions = {
-            Text(
-                "Clear",
-                color = c.accentHover,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable({ draft = TxFilters() }, scaleTo = 0.96f).padding(horizontal = 4.dp, vertical = 4.dp),
-            )
+            Box(Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).pressable({ draft = TxFilters() }, scaleTo = 0.96f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+                Text("Clear", color = c.accentHover, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Date")
+            ChipFlow {
+                listOf("this-month" to "This month", "last-30" to "Last 30 days", "last-month" to "Last month", "custom" to "Custom").forEach { (v, l) ->
+                    SelectChip(l, draft.datePreset == v, {
+                        draft = if (draft.datePreset == v) draft.copy(datePreset = "all", dateFrom = null, dateTo = null)
+                        else if (v == "custom") draft.copy(datePreset = "custom", dateFrom = draft.dateFrom ?: LocalDate.now().withDayOfMonth(1), dateTo = draft.dateTo ?: LocalDate.now())
+                        else draft.copy(datePreset = v, dateFrom = null, dateTo = null)
+                    })
+                }
+            }
+            if (custom) {
+                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    DateField(null, draft.dateFrom ?: LocalDate.now(), { draft = draft.copy(dateFrom = it) }, Modifier.weight(1f))
+                    DateField(null, draft.dateTo ?: LocalDate.now(), { draft = draft.copy(dateTo = it) }, Modifier.weight(1f))
+                }
+            }
+        }
+        if (accounts.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Date")
-                ChipFlow {
-                    listOf("this-month" to "This month", "last-30" to "Last 30 days", "last-month" to "Last month").forEach { (v, l) ->
-                        SelectChip(l, draft.datePreset == v && draft.dateFrom == null, { draft = draft.copy(datePreset = if (draft.datePreset == v) "all" else v, dateFrom = null, dateTo = null) })
-                    }
+                SectionLabel("Account")
+                if (accounts.size <= 4) {
+                    ChipFlow { accounts.forEach { a -> SelectChip(a.name, draft.accountId == a.id, { draft = draft.copy(accountId = if (draft.accountId == a.id) null else a.id) }) } }
+                } else {
+                    SelectField(null, accounts.firstOrNull { it.id == draft.accountId }?.name, listOf<Pair<String?, String>>(null to "All accounts") + accounts.map { it.id to it.name }, { draft = draft.copy(accountId = it) }, placeholder = "All accounts")
                 }
             }
-            if (!data?.accounts.isNullOrEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel("Account")
-                    ChipFlow {
-                        data!!.accounts.forEach { a -> SelectChip(a.name, draft.accountId == a.id, { draft = draft.copy(accountId = if (draft.accountId == a.id) null else a.id) }) }
-                    }
-                }
-            }
-            if (categories.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel("Category")
-                    ChipFlow {
-                        categories.forEach { k -> SelectChip(k.name, draft.categoryId == k.id, { draft = draft.copy(categoryId = if (draft.categoryId == k.id) null else k.id) }) }
-                    }
-                }
-            }
-            if (!data?.tags.isNullOrEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel("Tag")
-                    ChipFlow {
-                        data!!.tags.forEach { t -> SelectChip(t.name, draft.tagId == t.id, { draft = draft.copy(tagId = if (draft.tagId == t.id) null else t.id) }) }
-                    }
-                }
-            }
+        }
+        if (categories.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Amount")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AmountBox(draft.amountMin, "Min", Modifier.weight(1f)) { draft = draft.copy(amountMin = it) }
-                    Box(Modifier.size(width = 12.dp, height = 2.dp).background(c.borderStrong))
-                    AmountBox(draft.amountMax, "Max", Modifier.weight(1f)) { draft = draft.copy(amountMax = it) }
-                }
+                SectionLabel("Category")
+                SelectField(null, categories.firstOrNull { it.id == draft.categoryId }?.name, listOf<Pair<String?, String>>(null to "All categories") + categories.map { it.id to it.name }, { draft = draft.copy(categoryId = it) }, placeholder = "All categories")
+            }
+        }
+        if (tags.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Tag")
+                SelectField(null, tags.firstOrNull { it.id == draft.tagId }?.name, listOf<Pair<String?, String>>(null to "All tags") + tags.map { it.id to it.name }, { draft = draft.copy(tagId = it) }, placeholder = "All tags")
+            }
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SectionLabel("Amount")
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                AmountBox(draft.amountMin, "Min", Modifier.weight(1f)) { draft = draft.copy(amountMin = it) }
+                Box(Modifier.size(width = 12.dp, height = 2.dp).background(c.borderStrong))
+                AmountBox(draft.amountMax, "Max", Modifier.weight(1f)) { draft = draft.copy(amountMax = it) }
             }
         }
     }

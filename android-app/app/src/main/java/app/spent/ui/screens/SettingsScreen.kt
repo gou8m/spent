@@ -169,7 +169,7 @@ private fun SettingsHeading(text: String) {
 
 /** The PDF statement: pick a period, and the file is saved wherever the person chooses. */
 @Composable
-private fun StatementSheet(container: AppContainer, onClose: () -> Unit) {
+internal fun StatementSheet(container: AppContainer, onClose: () -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -211,6 +211,8 @@ private fun StatementSheet(container: AppContainer, onClose: () -> Unit) {
         onClose,
         onSave = { if (problem == null && period != null) save.launch("spent-statement-${period.first}-to-${period.second}.pdf") },
         saveLabel = "Download PDF",
+        saveIcon = "download",
+        saveBold = true,
         saving = busy,
         error = error ?: problem,
         height = 560,
@@ -756,7 +758,7 @@ fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
     pendingCurrency?.let { next ->
         val after = remaining - 1
         SpentSheet(onDismiss = { pendingCurrency = null }) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Change primary currency?", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Switch to ${CURRENCY_NAMES[next] ?: next} ($next). Existing amounts are not converted, and you will have $after change${if (after == 1) "" else "s"} left.", color = c.textSecondary, fontSize = 14.sp, lineHeight = 20.sp)
                 PrimaryButton("Yes, proceed", {

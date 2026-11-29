@@ -141,10 +141,10 @@ private fun describeInterest(rate: Double?, period: String?): String? {
     return "$text% per ${if (period == "MONTH") "month" else "year"}"
 }
 
-private class LoanCalc(val outstanding: Long, val interestOutstanding: Long)
+internal class LoanCalc(val outstanding: Long, val interestOutstanding: Long)
 
 /** What a loan owed on [asOf], given the payments made up to then (src/lib/loan-math.ts computeLoan). */
-private fun computeLoan(terms: LoanTerms, payments: List<LoanPaymentInput>, asOf: LocalDate): LoanCalc {
+internal fun computeLoan(terms: LoanTerms, payments: List<LoanPaymentInput>, asOf: LocalDate): LoanCalc {
     val rate = if ((terms.interestRate ?: 0.0) > 0 && terms.interestPeriod != null) terms.interestRate ?: 0.0 else 0.0
     val perDays = if ((terms.interestPeriod ?: "YEAR") == "MONTH") 30.0 else 365.0
     val cutoff = listOfNotNull(terms.interestStoppedAt, terms.closedAt).map { it.toLocalDate() }.minOrNull()
@@ -215,7 +215,7 @@ private fun PromptCard(icon: String, title: String, hint: String, primaryLabel: 
 
 /** A detail that has been switched on: a small card with its own fields and a way to remove it. */
 @Composable
-private fun DetailCard(icon: String, title: String, hint: String? = null, onRemove: (() -> Unit)? = null, green: Boolean = false, content: (@Composable ColumnScope.() -> Unit)? = null) {
+internal fun DetailCard(icon: String, title: String, hint: String? = null, onRemove: (() -> Unit)? = null, green: Boolean = false, content: (@Composable ColumnScope.() -> Unit)? = null) {
     val c = Spent.colors
     val remove: (@Composable () -> Unit)? = if (onRemove != null) {
         {
@@ -252,7 +252,7 @@ private fun ChoiceCard(icon: String, title: String, hint: String?, options: List
 
 /** A block that folds open and closed. It carries its own top gap so a closed block leaves no gap behind. */
 @Composable
-private fun Reveal(show: Boolean, gap: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+internal fun Reveal(show: Boolean, gap: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
     AnimatedVisibility(show, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         Column(Modifier.fillMaxWidth().padding(top = if (gap) 16.dp else 8.dp)) { content() }
     }
@@ -285,7 +285,7 @@ private fun QuickChip(label: String, selected: Boolean, dashed: Boolean, modifie
 }
 
 @Composable
-private fun DetailChip(icon: String, label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun DetailChip(icon: String, label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Spent.colors
     Row(
         modifier.height(48.dp).clip(CircleShape).background(if (active) c.accentSubtle else c.surface2)
@@ -422,7 +422,7 @@ private fun CategorySheet(categories: List<Category>, value: String?, onPick: (S
 
 /** "Charging interest?" for money you lend, "Paying interest?" for money you borrow. */
 @Composable
-private fun LoanInterestFields(
+internal fun LoanInterestFields(
     borrowed: Boolean,
     enabled: Boolean,
     onEnabled: (Boolean) -> Unit,

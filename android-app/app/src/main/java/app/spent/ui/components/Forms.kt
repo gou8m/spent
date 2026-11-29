@@ -38,23 +38,33 @@ fun FormSheet(
     error: String? = null,
     height: Int = 620,
     extraActions: (@Composable () -> Unit)? = null,
+    inlineExtra: Boolean = false,
+    saveIcon: String? = null,
+    saveBold: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val c = Spent.colors
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().height(height.dp)) {
+        // As the website's sheet: a fixed header, a body that grows with its content (and scrolls when it is
+        // taller than the screen), and the button pinned under a hairline. 24dp sides, like the website's px-6.
+        Column(Modifier.fillMaxWidth()) {
+            Box(Modifier.padding(horizontal = 24.dp)) { SheetTitleRow(title, onClose) }
             Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                SheetTitleRow(title, onClose)
-                content()
-                Box(Modifier.height(4.dp))
-            }
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) { content() }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+            Column(Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (error != null) Text(error, color = c.expense, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
-                extraActions?.invoke()
-                PrimaryButton(saveLabel, onSave, loading = saving, large = true)
+                if (inlineExtra && extraActions != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        extraActions()
+                        PrimaryButton(saveLabel, onSave, Modifier.weight(1f), loading = saving, large = true, icon = saveIcon, bold = saveBold)
+                    }
+                } else {
+                    extraActions?.invoke()
+                    PrimaryButton(saveLabel, onSave, loading = saving, large = true, icon = saveIcon, bold = saveBold)
+                }
             }
         }
     }
@@ -133,7 +143,7 @@ fun RowDivider(inset: androidx.compose.ui.unit.Dp = 0.dp) {
 @Composable
 fun SheetTitleRow(title: String, onClose: () -> Unit) {
     val c = Spent.colors
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Row(Modifier.fillMaxWidth().padding(top = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         SquareIconButton("x", "Close", onClose)
     }

@@ -212,7 +212,7 @@ private fun RecurringCard(r: Recurring, index: Int = 0, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RecurringDetails(container: AppContainer, r: Recurring, onClose: () -> Unit, onEdit: () -> Unit) {
+internal fun RecurringDetails(container: AppContainer, r: Recurring, onClose: () -> Unit, onEdit: () -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf<String?>(null) }
@@ -235,8 +235,8 @@ private fun RecurringDetails(container: AppContainer, r: Recurring, onClose: () 
         add(if (r.isActive) "Next occurrence" to r.nextOccurrence.toLocalDate().fmtLong() else "Status" to "Paused")
     }
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            Text("Recurring details", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            app.spent.ui.components.SheetTitleRow("Recurring details", onClose)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 IconChip(r.category?.icon ?: "repeat", r.category?.color ?: "slate", size = 52.dp)
                 Column(Modifier.weight(1f)) {
@@ -554,7 +554,7 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("Category", Modifier.padding(start = 4.dp))
-            ChipFlow { categories.forEach { cat -> SelectChip(cat.name, categoryId == cat.id, { pickCategory(cat.id) }, leadingIcon = cat.icon) } }
+            SelectField(null, categories.firstOrNull { it.id == categoryId }?.name, categories.map { it.id to it.name }, { pickCategory(it) }, placeholder = "Choose a category", error = errors["categoryId"] != null)
             if (errors["categoryId"] != null) Text(errors["categoryId"]!!, color = c.expense, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

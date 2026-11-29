@@ -110,7 +110,8 @@ fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
             .background(bg)
             .border(2.dp, border, CircleShape)
             .pressable(onClick)
-            .padding(horizontal = 14.dp),
+            // The website's px-3.5 sits inside its 2px border, so the label is 16dp from the edge.
+            .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {

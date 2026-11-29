@@ -126,6 +126,28 @@ class ScreenshotsTest {
     @Test fun signup() { val c = container(); draw(false) { LoginScreen(c, startMode = "signup") }; shot("signup") }
     @Test fun forgot() { val c = container(); draw(false) { LoginScreen(c, startMode = "forgot") }; shot("forgot") }
     @Test fun deleteAccount() = stack("delete") { app.spent.ui.screens.DeleteAccountSheet(it, "qa-test-agent@spentonline.in", {}, {}) }
+    @Test fun sessionEnded() = stack("session-ended") { app.spent.ui.screens.SessionEndedScreen({}, {}) }
+    @Test fun resetPassword() = stack("reset-password") { app.spent.ui.screens.ResetPasswordScreen(it, "tok", {}, {}) }
+    private fun <T> sampleOf(name: String, ser: kotlinx.serialization.KSerializer<T>): T =
+        app.spent.core.AppJson.decodeFromString(ser, javaClass.classLoader!!.getResourceAsStream("samples/$name.json")!!.bufferedReader().readText())
+    private fun <T> list(name: String, ser: kotlinx.serialization.KSerializer<T>): List<T> = sampleOf(name, kotlinx.serialization.builtins.ListSerializer(ser))
+
+    @Test fun sTxDetail() = stack("s-tx-detail") { app.spent.ui.screens.TransactionDetailSheet(it, "x", {}, {}, {}, {}) }
+    @Test fun sFilters() = stack("s-filters") { c -> app.spent.ui.screens.FilterSheet(c, app.spent.ui.screens.TransactionsViewModel(c), app.spent.ui.screens.TxFilters(), {}, {}) }
+    @Test fun sAccountDetail() = stack("s-account-detail") { app.spent.ui.screens.AccountDetailSheet(it, list("accounts", app.spent.data.Account.serializer()).first { a -> a.name == "Savings Account" }, {}, {}, {}, {}) }
+    @Test fun sAccountAdd() = stack("s-account-add") { app.spent.ui.screens.AccountFormSheet(it, null, {}, {}) }
+    @Test fun sGoalDetail() = stack("s-goal-detail") { app.spent.ui.screens.GoalDetailSheet(it, list("goals", app.spent.data.Goal.serializer()).first(), {}, {}) }
+    @Test fun sGoalAdd() = stack("s-goal-add") { app.spent.ui.screens.GoalFormSheet(it, null, {}, {}) }
+    @Test fun sBudgetDetail() = stack("s-budget-detail") { app.spent.ui.screens.BudgetDetail(it, list("budgets", app.spent.data.Budget.serializer()).first(), "INR", {}, {}, {}, {}) }
+    @Test fun sBudgetAdd() = stack("s-budget-add") { app.spent.ui.screens.BudgetFormSheet(it, null, {}, {}) }
+    @Test fun sRecurringDetail() = stack("s-recurring-detail") { app.spent.ui.screens.RecurringDetails(it, sampleOf("recurring", app.spent.data.RecurringResponse.serializer()).rules.first(), {}, {}) }
+    @Test fun sRecurringAdd() = stack("s-recurring-add") { app.spent.ui.screens.RecurringFormSheet(it, null, {}, {}) }
+    @Test fun sLoanDetail() = stack("s-loan-detail") { val l = sampleOf("loans", app.spent.data.LoansResponse.serializer()); app.spent.ui.screens.LoanSheet(it, l.loans.first(), "INR", l.rates, {}, {}) }
+    @Test fun sLoanAdd() = stack("s-loan-add") { app.spent.ui.screens.AddLoanSheet(it, "LENT", "INR", {}, {}) }
+    @Test fun sStatement() = stack("s-statement") { app.spent.ui.screens.StatementSheet(it, {}) }
+    @Test fun sPassword() = stack("s-password") { app.spent.ui.screens.PasswordSheet(it, {}) }
+    @Test fun sMenu() = stack("s-menu") { app.spent.ui.screens.MenuSheet({}, {}) }
+
     @Test fun budgets() = stack("budgets") { BudgetsScreen(it) {} }
     @Test fun goals() = stack("goals") { GoalsScreen(it) {} }
     @Test fun recurring() = stack("recurring") { RecurringScreen(it) {} }

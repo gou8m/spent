@@ -47,16 +47,13 @@ fun DetailSheet(
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     app.spent.ui.components.SpentSheet(onDismiss = onClose) {
-        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth().fillMaxHeight(0.9f)) {
+        androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth()) {
+            Box(androidx.compose.ui.Modifier.padding(horizontal = 24.dp)) { app.spent.ui.components.SheetTitleRow(title, onClose) }
             androidx.compose.foundation.layout.Column(
-                androidx.compose.ui.Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
+                androidx.compose.ui.Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 16.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp),
-            ) {
-                app.spent.ui.components.SheetTitleRow(title, onClose)
-                content()
-                Box(androidx.compose.ui.Modifier.height(4.dp))
-            }
-            if (footer != null) androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) { footer() }
+            ) { content() }
+            if (footer != null) androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 14.dp)) { footer() }
         }
     }
 }

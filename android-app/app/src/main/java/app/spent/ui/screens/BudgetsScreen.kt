@@ -39,6 +39,8 @@ import app.spent.ui.components.pressable
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -255,8 +257,8 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
     if (adding) BudgetFormSheet(container, null, onClose = { adding = false }, onSaved = { adding = false; reload++ })
     deleting?.let { id ->
         SpentSheet(onDismiss = { deleting = null }) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Delete this budget?", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                app.spent.ui.components.SheetTitleRow("Delete this budget?") { deleting = null }
                 Text("Your transactions are not affected.", color = c.textSecondary, fontSize = 14.sp)
                 SecondaryButton("Delete", { scope.launch { val p = container.repo.act("deleteBudgetAction", id); deleting = null; if (p == null) { selectedId = null; reload++ } else message = p } }, Modifier.fillMaxWidth(), destructive = true)
                 SecondaryButton("Cancel", { deleting = null }, Modifier.fillMaxWidth())
@@ -304,7 +306,7 @@ private fun BudgetCard(b: Budget, currency: String, index: Int = 0, onClick: () 
 }
 
 @Composable
-private fun BudgetDetail(container: AppContainer, b: Budget, currency: String, onBack: () -> Unit, onEdit: () -> Unit, onArchive: () -> Unit, onDelete: () -> Unit) {
+internal fun BudgetDetail(container: AppContainer, b: Budget, currency: String, onBack: () -> Unit, onEdit: () -> Unit, onArchive: () -> Unit, onDelete: () -> Unit) {
     val c = Spent.colors
     var txs by remember(b.id, b.periodStart) { mutableStateOf<List<BudgetTx>?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -515,12 +517,44 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
         if (pickEnd) PickDateDialog(end ?: start, onPick = { end = it; pickEnd = false; endError = null }, onDismiss = { pickEnd = false })
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SectionLabel("Categories counted (optional — leave empty to cover all spending)", Modifier.padding(start = 4.dp))
-            if (grouped.isEmpty()) {
-                Text("All spending", color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(start = 4.dp))
-            } else {
-                ChipFlow {
-                    grouped.forEach { cat ->
-                        SelectChip(cat.name, cat.id in picked, { picked = if (cat.id in picked) picked - cat.id else picked + cat.id }, leadingIcon = cat.icon)
+            // As the website: one closed field ("All spending" until something is picked) that opens the list.
+            var pickerOpen by remember { mutableStateOf(false) }
+            val chosen = grouped.filter { it.id in picked }
+            Row(
+                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable({ if (grouped.isNotEmpty()) pickerOpen = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (chosen.isEmpty()) "All spending" else chosen.joinToString(", ") { it.name },
+                    color = if (chosen.isEmpty()) c.textSecondary else c.textPrimary, fontSize = 15.sp, fontWeight = if (chosen.isEmpty()) FontWeight.Normal else FontWeight.SemiBold,
+                    maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+                LucideIcon("chevron-down", size = 16.dp, tint = c.textSecondary)
+            }
+            if (pickerOpen) {
+                SpentSheet(onDismiss = { pickerOpen = false }) {
+                    Column(Modifier.fillMaxWidth()) {
+                        Box(Modifier.padding(horizontal = 24.dp)) { app.spent.ui.components.SheetTitleRow("Categories") { pickerOpen = false } }
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (picked.isEmpty()) c.accentSubtle else c.surface2).pressable({ picked = emptySet() }, scaleTo = 0.99f).padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text("All spending", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                if (picked.isEmpty()) LucideIcon("check", size = 18.dp, tint = c.accent, strokeWidth = 2.5f)
+                            }
+                            grouped.forEach { cat ->
+                                val on = cat.id in picked
+                                Row(
+                                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.accentSubtle else c.surface2).pressable({ picked = if (on) picked - cat.id else picked + cat.id }, scaleTo = 0.99f).padding(start = if (cat.parentId != null) 30.dp else 14.dp, end = 14.dp),
+                                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    LucideIcon(cat.icon, size = 18.dp, tint = c.textSecondary)
+                                    Text(cat.name, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                                    if (on) LucideIcon("check", size = 18.dp, tint = c.accent, strokeWidth = 2.5f)
+                                }
+                            }
+                        }
                     }
                 }
             }

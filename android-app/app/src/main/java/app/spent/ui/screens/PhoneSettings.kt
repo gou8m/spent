@@ -119,7 +119,7 @@ fun NotificationPermissionPrompt(container: AppContainer, enabled: Boolean) {
     }
     if (show) {
         SpentSheet(onDismiss = { show = false; container.prefs.notificationsAsked = true }) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("Get alerts on this phone?", color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Bills due, budgets close to a limit, goals and loans. You choose which in Preferences.", color = c.textSecondary, fontSize = 14.sp, lineHeight = 20.sp)
                 PrimaryButton("Turn on alerts", { show = false; askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS) })

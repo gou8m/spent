@@ -53,7 +53,10 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         val container = (application as SpentApp).container
         AppLock.onCreate(container.prefs.appLock.value && container.session.value is Session.SignedIn)
-        if (savedInstanceState == null) LaunchActions.handle(intent)
+        if (savedInstanceState == null) {
+            LaunchActions.handle(intent)
+            app.spent.platform.AuthLinks.handle(intent)
+        }
 
         // Show the system unlock prompt whenever the app is on screen, signed in and locked.
         lifecycleScope.launch {
@@ -81,6 +84,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         LaunchActions.handle(intent)
+        app.spent.platform.AuthLinks.handle(intent)
     }
 
     override fun onStart() {
@@ -101,6 +105,9 @@ private fun Root(container: AppContainer, onUnlock: () -> Unit) {
     val seen by container.prefs.onboardingSeen.collectAsStateWithLifecycle()
     val signedIn = session is Session.SignedIn
     var overlay by rememberSaveable { mutableStateOf<String?>(null) }
+    var loginMode by rememberSaveable { mutableStateOf("signin") }
+    val authLink by app.spent.platform.AuthLinks.pending.collectAsStateWithLifecycle()
+    val sessionEnded by app.spent.platform.AuthLinks.sessionEnded.collectAsStateWithLifecycle()
     // Whoever is already signed in (an update, or a returning person) never sees the first-run slides.
     LaunchedEffect(signedIn) { if (signedIn) container.prefs.setOnboardingSeen() }
     val blur by androidx.compose.animation.core.animateDpAsState(if (app.spent.ui.Overlays.open.intValue > 0) 6.dp else 0.dp, tween(200), label = "overlayBlur")
@@ -114,7 +121,7 @@ private fun Root(container: AppContainer, onUnlock: () -> Unit) {
             },
             label = "session",
         ) { isIn ->
-            if (isIn) MainShell(container) else if (!seen) GetStartedScreen(onDone = { container.prefs.setOnboardingSeen() }, signedIn = false) else LoginScreen(container, onOpenGetStarted = { overlay = "get_started" }, onOpenLegal = { overlay = it.name })
+            if (isIn) MainShell(container) else if (!seen) GetStartedScreen(onDone = { container.prefs.setOnboardingSeen() }, signedIn = false) else androidx.compose.runtime.key(loginMode) { LoginScreen(container, onOpenGetStarted = { overlay = "get_started" }, onOpenLegal = { overlay = it.name }, startMode = loginMode) }
         }
         // In-app overlays opened from the login screen: the how-to guide and the legal pages. Never a browser.
         var shown by remember { mutableStateOf(overlay) }
@@ -130,6 +137,32 @@ private fun Root(container: AppContainer, onUnlock: () -> Unit) {
                 if (shown == "get_started") GetStartedScreen(onDone = close, signedIn = false)
                 else LegalPage.entries.firstOrNull { it.name == shown }
                     ?.let { LegalPageScreen(it, onBack = close, onOpen = { next -> overlay = next.name }) }
+            }
+        }
+        // Session ended by the server, and the links from Spent's emails: full screens on top, never the browser.
+        AnimatedVisibility(visible = sessionEnded && !signedIn && authLink == null, enter = fadeIn(tween(240)), exit = fadeOut(tween(200))) {
+            BackHandler { app.spent.platform.AuthLinks.clearSessionEnded() }
+            app.spent.ui.screens.SessionEndedScreen(
+                onSignIn = { loginMode = "signin"; app.spent.platform.AuthLinks.clearSessionEnded() },
+                onCreate = { loginMode = "signup"; app.spent.platform.AuthLinks.clearSessionEnded() },
+            )
+        }
+        var shownLink by remember { mutableStateOf(authLink) }
+        if (authLink != null) shownLink = authLink
+        AnimatedVisibility(
+            visible = authLink != null,
+            enter = slideInVertically(tween(300)) { it / 6 } + fadeIn(tween(300)),
+            exit = slideOutVertically(tween(300)) { it / 6 } + fadeOut(tween(300)),
+        ) {
+            val link = shownLink
+            val finish = { app.spent.platform.AuthLinks.done() }
+            BackHandler(onBack = finish)
+            if (link != null) {
+                if (link.kind == "reset") {
+                    app.spent.ui.screens.ResetPasswordScreen(container, link.token, onForgot = { loginMode = "forgot"; finish() }, onDone = { loginMode = "signin"; finish() })
+                } else {
+                    app.spent.ui.screens.VerifyLinkScreen(container, link.kind == "verify-change", link.token, onDone = finish)
+                }
             }
         }
         if (locked && signedIn) LockScreen(onUnlock)

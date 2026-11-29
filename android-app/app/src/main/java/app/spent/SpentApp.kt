@@ -1,5 +1,6 @@
 package app.spent
 
+import app.spent.platform.AuthLinks
 import android.app.Application
 import app.spent.core.ApiClient
 import app.spent.core.ApiException
@@ -65,6 +66,7 @@ class AppContainer(app: Application, apiOverride: ApiClient? = null) {
         scope.launch {
             api.signedOut.collectLatest {
                 repo.clearCache()
+                if (_session.value is Session.SignedIn) AuthLinks.markSessionEnded()
                 _session.value = Session.SignedOut
             }
         }

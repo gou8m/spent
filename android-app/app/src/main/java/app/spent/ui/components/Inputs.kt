@@ -109,30 +109,28 @@ fun AmountField(
     val shown = displayAmount(raw, currency)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (label != null) SectionLabel(label, Modifier.padding(start = 4.dp))
-        Row(
+        // The website's money inputs are plain fields with a "0.00" placeholder (the currency is shown elsewhere).
+        Box(
             Modifier
                 .fillMaxWidth()
-                .height(if (big) 72.dp else 56.dp)
-                .background(if (focused) c.surface else c.surface2, RoundedCornerShape(20.dp))
-                .border(2.dp, if (error != null) c.expense else if (focused) c.accent else Color.Transparent, RoundedCornerShape(20.dp))
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .height(52.dp)
+                .background(if (focused) c.surface else c.surface2, RoundedCornerShape(18.dp))
+                .border(2.dp, if (error != null) c.expense else if (focused) c.accent else Color.Transparent, RoundedCornerShape(18.dp))
+                .padding(horizontal = 18.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Text(currencySymbol(currency), color = c.textSecondary, fontSize = if (big) 28.sp else 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(end = 8.dp))
-            Box(Modifier.weight(1f)) {
-                if (shown.isEmpty()) Text("0", color = c.textSecondary.copy(alpha = 0.45f), fontSize = if (big) 32.sp else 18.sp, fontWeight = FontWeight.ExtraBold)
-                BasicTextField(
-                    value = TextFieldValue(shown, TextRange(shown.length)),
-                    onValueChange = { onChange(sanitizeAmount(it.text, currency)) },
-                    singleLine = true,
-                    interactionSource = interaction,
-                    textStyle = TextStyle(color = c.textPrimary, fontSize = if (big) 32.sp else 18.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.ExtraBold),
-                    cursorBrush = SolidColor(c.accent),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+            if (shown.isEmpty()) Text("0.00", color = c.textSecondary.copy(alpha = 0.7f), fontSize = 15.sp)
+            BasicTextField(
+                value = TextFieldValue(shown, TextRange(shown.length)),
+                onValueChange = { onChange(sanitizeAmount(it.text, currency)) },
+                singleLine = true,
+                interactionSource = interaction,
+                textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.SemiBold),
+                cursorBrush = SolidColor(c.accent),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(),
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
         if (error != null) Text(error, color = c.expense, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp))
     }

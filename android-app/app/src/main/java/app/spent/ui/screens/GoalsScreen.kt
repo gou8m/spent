@@ -220,7 +220,7 @@ private fun monthsLeft(goal: Goal): Int? {
 
 /** A goal's details (web goal-details.tsx): progress ring, on-track note, Add money, contributions, actions. */
 @Composable
-private fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () -> Unit, onEdit: () -> Unit) {
+internal fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () -> Unit, onEdit: () -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -265,7 +265,7 @@ private fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () -> 
                 listOf("Saved" to goal.currentAmount, "Target" to goal.targetAmount, "To go" to goal.remaining).forEach { (label, value) ->
                     Column {
                         Text(label, color = skyText2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(formatMoney(value, goal.currency), color = skyText, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 2.dp))
+                        Text(formatMoney(value, goal.currency), color = skyText, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
                     }
                 }
             }
@@ -288,7 +288,7 @@ private fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () -> 
             }
         }
 
-        if (active) PrimaryButton("Add money", { contribute = true }, icon = "plus", enabled = !busy)
+        if (active) PrimaryButton("Add money", { contribute = true }, icon = "plus", enabled = !busy, large = true)
 
         Column {
             Text("Contributions", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)

@@ -917,7 +917,7 @@ private fun ManageSheet(container: AppContainer, group: GroupDetail, onClose: ()
     }
 
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             SheetTitleRow("Group", onClose)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("Name", Modifier.padding(start = 4.dp))

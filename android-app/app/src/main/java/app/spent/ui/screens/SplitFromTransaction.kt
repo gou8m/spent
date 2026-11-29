@@ -106,7 +106,7 @@ fun SplitFromTransactionSheet(container: AppContainer, transactionId: String, on
             val group = context.groups.firstOrNull { it.id == groupId }
             if (group == null) {
                 SpentSheet(onDismiss = onClose) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                         SheetTitleRow("Split with a group", onClose)
                         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                             Box(Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)).background(c.accentSubtle), contentAlignment = Alignment.Center) {
@@ -141,7 +141,7 @@ fun SplitFromTransactionSheet(container: AppContainer, transactionId: String, on
             }
         }
         else -> SpentSheet(onDismiss = onClose) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 SheetTitleRow("Split with a group", onClose)
                 Text(
                     if (state is SplitLoad.Failed) state.message else "Loading…",
