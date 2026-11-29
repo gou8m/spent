@@ -138,7 +138,7 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
             PillField("Account name", name, { name = it }, Modifier.weight(1f), placeholder = "e.g. Chase Checking", error = nameError)
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Type", Modifier.padding(start = 4.dp))
+            SectionLabel("Type")
             ChipFlow {
                 ACCOUNT_TYPES.forEach { t ->
                     SelectChip(t.label.replace(" account", ""), type == t.value, {
@@ -151,7 +151,7 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
         }
         if (type == "BANK") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Bank account kind", Modifier.padding(start = 4.dp))
+                SectionLabel("Bank account kind")
                 Segmented(BANK_SUBTYPES.map { it.value to it.label }, subtype, { subtype = it })
             }
         }

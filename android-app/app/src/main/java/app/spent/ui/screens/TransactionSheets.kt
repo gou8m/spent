@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -321,7 +322,7 @@ private fun AccountSelect(
     val selected = accounts.firstOrNull { it.id == value } ?: fallback?.takeIf { it.id == value }
     val options = accounts.filter { it.id != exclude && !(forExpense && it.type == "SAVINGS" && !it.allowExpense && it.id != value) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) SectionLabel(label, Modifier.padding(start = 4.dp))
+        if (label != null) SectionLabel(label)
         Box {
             Row(
                 Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).border(2.dp, if (error) c.expense else Color.Transparent, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 12.dp),
@@ -450,7 +451,7 @@ internal fun LoanInterestFields(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
                     PillField("Rate (%)", rate, { onRate(it.filter { ch -> ch.isDigit() || ch == '.' }) }, Modifier.weight(1f), placeholder = "e.g. 2", keyboardType = KeyboardType.Decimal)
                     Column(Modifier.weight(1.4f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel("Per", Modifier.padding(start = 4.dp))
+                        SectionLabel("Per")
                         Segmented(listOf("MONTH" to "Month", "YEAR" to "Year"), period, onPeriod)
                     }
                 }
@@ -491,7 +492,7 @@ private fun LoanRepaymentFields(
         .sortedBy { it.loan.startDate }
     if (rows.isEmpty()) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            SectionLabel("Which loans is this repaying?", Modifier.padding(start = 4.dp))
+            SectionLabel("Which loans is this repaying?")
             Text("You don't have any open ${if (direction == "BORROWED") "borrowed" else "lent"} loans right now.", color = c.textSecondary, fontSize = 14.sp)
         }
         return
@@ -514,7 +515,7 @@ private fun LoanRepaymentFields(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            SectionLabel("Which loans is this repaying?", Modifier.padding(start = 4.dp))
+            SectionLabel("Which loans is this repaying?")
             if (rows.size > 1) {
                 val all = selectedIds.size == rows.size
                 Text(if (all) "Clear" else "Select all", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.pressable({ onSelected(if (all) emptyList() else rows.map { it.loan.id }) }, scaleTo = 0.95f))
@@ -1141,7 +1142,7 @@ fun TransactionFormSheet(
                     }
                     DateField("Date", date, { date = it }, top)
                     Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel("More details", Modifier.padding(start = 4.dp))
+                        SectionLabel("More details")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DetailChip("sticky-note", "Note", showNote, Modifier.weight(1f)) { showNote = !showNote }
                             if (showGoalPrompt) DetailChip("target", "Goal", forGoal, Modifier.weight(1f)) { forGoal = !forGoal }
@@ -1149,7 +1150,7 @@ fun TransactionFormSheet(
                     }
                 } else {
                     Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel(if (type == "INCOME") "Source" else "Merchant", Modifier.padding(start = 4.dp))
+                        SectionLabel(if (type == "INCOME") "Source" else "Merchant")
                         var hadFocus by remember { mutableStateOf(false) }
                         PillField(
                             null, title, { title = it; clearError("title") },
@@ -1210,7 +1211,7 @@ fun TransactionFormSheet(
                     }
 
                     Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel("Category", Modifier.padding(start = 4.dp))
+                        SectionLabel("Category")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             quick.forEach { cat -> QuickChip(cat.name, categoryId == cat.id, dashed = false, Modifier.weight(1f)) { categoryId = cat.id; clearError("categoryId") } }
                             repeat(3 - quick.size) { Box(Modifier.weight(1f)) }
@@ -1226,7 +1227,7 @@ fun TransactionFormSheet(
                     if (errors["accountId"] != null) FieldError(errors["accountId"])
 
                     Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel("More details", Modifier.padding(start = 4.dp))
+                        SectionLabel("More details")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             DetailChip("sticky-note", "Note", showNote, Modifier.weight(1f)) { showNote = !showNote }
                             if (canRepeat) DetailChip("repeat", "Repeat", repeatMonthly, Modifier.weight(1f)) { repeatMonthly = !repeatMonthly }
@@ -1443,15 +1444,46 @@ fun TransactionDetailSheet(
                             )
                         }
                     } else {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            PrimaryButton("Edit", { onEdit(t) }, Modifier.weight(1f), icon = "pencil")
-                            SecondaryButton("Duplicate", { onDuplicate(t) }, Modifier.weight(1f), icon = "copy")
-                            SecondaryButton("Delete", { confirmDelete = true }, Modifier.weight(1f), destructive = true)
-                        }
+                        TxActions({ onEdit(t) }, { onDuplicate(t) }, { confirmDelete = true })
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Edit, Duplicate and Delete in one row, as on the website: three equal buttons with 8dp insides, except that a button
+ * whose word needs more room than its share (Duplicate on a narrow phone) takes it from the other two, so no label wraps.
+ */
+@Composable
+private fun TxActions(onEdit: () -> Unit, onDuplicate: () -> Unit, onDelete: () -> Unit) {
+    val c = Spent.colors
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val style = androidx.compose.ui.text.TextStyle(fontFamily = app.spent.ui.theme.PlusJakarta, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val share = (maxWidth - 20.dp) / 3
+        val need = with(density) { measurer.measure("Duplicate", style).size.width.toDp() } + 16.dp + 8.dp + 16.dp
+        val dup = maxOf(share, need)
+        val other = (maxWidth - 20.dp - dup) / 2
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ActionPill("Edit", "pencil", c.accent, c.textOnAccent, Modifier.width(other), onEdit)
+            ActionPill("Duplicate", "copy", c.surface2, c.textPrimary, Modifier.width(dup), onDuplicate)
+            ActionPill("Delete", null, c.expenseSubtle, c.expense, Modifier.width(other), onDelete)
+        }
+    }
+}
+
+@Composable
+private fun ActionPill(text: String, icon: String?, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color, modifier: Modifier, onClick: () -> Unit) {
+    Row(
+        modifier.height(52.dp).clip(RoundedCornerShape(18.dp)).background(bg).pressable(onClick, scaleTo = 0.97f).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (icon != null) LucideIcon(icon, size = 16.dp, tint = fg, strokeWidth = 2.25f)
+        Text(text, color = fg, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = if (icon != null) 8.dp else 0.dp))
     }
 }
 

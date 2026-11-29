@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.spent.data.currencySymbol
@@ -108,7 +109,7 @@ fun AmountField(
     val focused by interaction.collectIsFocusedAsState()
     val shown = displayAmount(raw, currency)
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) SectionLabel(label, Modifier.padding(start = 4.dp))
+        if (label != null) SectionLabel(label)
         // The website's money inputs are plain fields with a "0.00" placeholder (the currency is shown elsewhere).
         Box(
             Modifier
@@ -143,14 +144,14 @@ fun DateField(label: String?, value: LocalDate, onChange: (LocalDate) -> Unit, m
     val c = Spent.colors
     var open by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) SectionLabel(label, Modifier.padding(start = 4.dp))
+        if (label != null) SectionLabel(label)
         Row(
             Modifier.fillMaxWidth().height(52.dp).background(c.surface2, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             LucideIcon("calendar", size = 18.dp, tint = c.textSecondary)
-            Text(if (value == LocalDate.now()) "Today" else value.fmtLong(), color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text(if (value == LocalDate.now()) "Today" else value.fmtLong(), color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Normal)
         }
     }
     if (open) {
@@ -258,21 +259,20 @@ fun HeroAmountField(raw: String, onChange: (String) -> Unit, currency: String, f
 fun <T> SelectField(label: String?, valueLabel: String?, options: List<Pair<T, String>>, onPick: (T) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Select", error: Boolean = false) {
     val c = Spent.colors
     var open by remember { mutableStateOf(false) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var fieldWidth by remember { mutableStateOf(0.dp) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) SectionLabel(label, Modifier.padding(start = 4.dp))
-        Box {
+        if (label != null) SectionLabel(label)
+        Box(Modifier.onSizeChanged { fieldWidth = with(density) { it.width.toDp() } }) {
             Row(
                 Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).border(2.dp, if (error) c.expense else Color.Transparent, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(valueLabel ?: placeholder, color = if (valueLabel == null) c.textSecondary else c.textPrimary, fontSize = 15.sp, fontWeight = if (valueLabel == null) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                // The website's field text is 15px regular; only the "Select" prompt is lighter.
+                Text(valueLabel ?: placeholder, color = if (valueLabel == null) c.textSecondary else c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 LucideIcon("chevron-down", size = 16.dp, tint = c.textSecondary)
             }
-            androidx.compose.material3.DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.surface) {
-                options.forEach { (value, text) ->
-                    androidx.compose.material3.DropdownMenuItem(text = { Text(text, color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, onClick = { open = false; onPick(value) })
-                }
-            }
+            WebMenu(open, { open = false }, fieldWidth, options, options.firstOrNull { it.second == valueLabel }?.first, { open = false; onPick(it) })
         }
     }
 }

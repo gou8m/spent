@@ -71,6 +71,8 @@ import app.spent.ui.components.FormSheet
 import app.spent.ui.components.GroupCard
 import app.spent.ui.components.NavRow
 import app.spent.ui.components.PillField
+import app.spent.ui.components.WebMenu
+import androidx.compose.ui.layout.onSizeChanged
 import app.spent.ui.components.ScreenTitle
 import app.spent.ui.components.SecondaryButton
 import app.spent.ui.components.Segmented
@@ -493,7 +495,7 @@ internal fun DeleteAccountSheet(container: AppContainer, email: String, onClose:
             }
 
             Column(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Type your email to confirm", Modifier.padding(start = 4.dp))
+                SectionLabel("Type your email to confirm")
                 PillField(null, typed, { typed = it; error = null }, placeholder = email, keyboardType = KeyboardType.Email, error = error)
             }
 
@@ -572,9 +574,14 @@ fun PasswordSheet(container: AppContainer, onClose: () -> Unit) {
     var nextError by remember { mutableStateOf<String?>(null) }
     var confirmError by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
+    val c = Spent.colors
+    val email = bootstrapData(container)?.user?.email.orEmpty()
+    var forgotBusy by remember { mutableStateOf(false) }
+    var forgotSent by remember { mutableStateOf(false) }
     FormDialog(
         "Change password",
         onClose,
+        saveLabel = "Update password",
         onSave = {
             currentError = null
             nextError = null
@@ -605,10 +612,42 @@ fun PasswordSheet(container: AppContainer, onClose: () -> Unit) {
         },
         saving = saving,
     ) {
-        PillField("Current password", current, { current = it }, password = true, error = currentError)
-        PillField("New password", next, { next = it }, password = true, placeholder = "At least 8 characters", error = nextError)
-        if (nextError == null) Text("Uppercase, lowercase, a number, and a symbol.", color = Spent.colors.textMuted, fontSize = 13.sp)
-        PillField("Confirm new password", confirm, { confirm = it }, password = true, placeholder = "Re-enter new password", error = confirmError)
+        PillField(
+            "Current password", current, { current = it; currentError = null }, password = true, placeholder = "Enter current password", error = currentError,
+            contentType = androidx.compose.ui.autofill.ContentType.Password,
+            labelAction = {
+                Text(
+                    if (forgotBusy) "Sending…" else if (forgotSent) "Link sent" else "Forgot password?",
+                    color = c.accentHover, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1,
+                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable({
+                        if (forgotBusy || forgotSent || email.isEmpty()) return@pressable
+                        forgotBusy = true
+                        scope.launch {
+                            // The same email link the website sends; it opens right here in the app.
+                            val problem = try {
+                                val r = container.api.accountStep("forgot", mapOf("email" to email))
+                                r["error"]?.takeIf { it !is kotlinx.serialization.json.JsonNull }?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                            } catch (e: app.spent.core.ApiException) {
+                                e.message
+                            }
+                            forgotBusy = false
+                            if (problem == null) {
+                                forgotSent = true
+                                toast(context, "Reset link sent to $email")
+                            } else {
+                                currentError = problem
+                            }
+                        }
+                    }, scaleTo = 0.96f),
+                )
+            },
+        )
+        PillField(
+            "New password", next, { next = it; nextError = null }, password = true, placeholder = "At least 8 characters", error = nextError,
+            contentType = androidx.compose.ui.autofill.ContentType.NewPassword,
+            labelInfo = "Use 8 or more characters, with an uppercase letter, a lowercase letter, a number and a symbol.",
+        )
+        PillField("Confirm new password", confirm, { confirm = it; confirmError = null }, password = true, placeholder = "Re-enter new password", error = confirmError, contentType = androidx.compose.ui.autofill.ContentType.NewPassword)
     }
 }
 
@@ -697,7 +736,9 @@ fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 160.dp)) {
         BackHeader("Preferences", onBack, Modifier.padding(top = 20.dp))
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) {
-            Box {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            var rowWidth by remember { mutableStateOf(0.dp) }
+            Box(Modifier.onSizeChanged { rowWidth = with(density) { it.width.toDp() } }) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 70.dp).clip(RoundedCornerShape(22.dp)).background(c.surface2).then(if (remaining > 0) Modifier.pressable({ currencyMenu = true }, scaleTo = 0.99f) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -710,14 +751,11 @@ fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                     if (remaining > 0) LucideIcon("chevron-down", size = 18.dp, tint = c.textSecondary)
                 }
-                DropdownMenu(expanded = currencyMenu, onDismissRequest = { currencyMenu = false }, containerColor = c.surface) {
-                    CURRENCY_NAMES.forEach { (k, name) ->
-                        DropdownMenuItem(
-                            text = { Text("$k — $name", color = c.textPrimary, fontWeight = if (k == code) FontWeight.Bold else FontWeight.SemiBold) },
-                            onClick = { currencyMenu = false; if (k != code) pendingCurrency = k },
-                        )
-                    }
-                }
+                WebMenu(
+                    currencyMenu, { currencyMenu = false }, rowWidth,
+                    CURRENCY_NAMES.map { (k, name) -> k to "$k — $name" }, code,
+                    { k -> currencyMenu = false; if (k != code) pendingCurrency = k },
+                )
             }
             Text("Amounts are not converted. 3 changes in total.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 8.dp))
             if (error != null) Text(error!!, color = c.expense, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))

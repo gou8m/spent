@@ -437,7 +437,7 @@ private fun ContributeSheet(container: AppContainer, goal: Goal, onClose: () -> 
         )
         if (goal.account != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Saved in", Modifier.padding(start = 4.dp))
+                SectionLabel("Saved in")
                 Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
                     Text(goal.account.name, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
@@ -533,7 +533,7 @@ fun GoalFormSheet(container: AppContainer, editing: Goal?, onClose: () -> Unit, 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AmountField(target, { target = it }, currency, Modifier.weight(1f), label = "Target amount", big = false, error = targetError)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Target date", Modifier.padding(start = 4.dp))
+                SectionLabel("Target date")
                 val d = date
                 Row(
                     Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(c.surface2).pressable({ pickDate = true }, scaleTo = 0.985f).padding(horizontal = 14.dp),
@@ -571,11 +571,11 @@ fun GoalFormSheet(container: AppContainer, editing: Goal?, onClose: () -> Unit, 
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Icon", Modifier.padding(start = 4.dp))
+            SectionLabel("Icon")
             IconPicker(if (icon in WEB_GOAL_ICONS) icon else icon, if (icon in WEB_GOAL_ICONS) WEB_GOAL_ICONS else listOf(icon) + WEB_GOAL_ICONS, color) { icon = it }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Colour", Modifier.padding(start = 4.dp))
+            SectionLabel("Colour")
             SwatchPicker(color, if (color in WEB_GOAL_COLORS) WEB_GOAL_COLORS else listOf(color) + WEB_GOAL_COLORS) { color = it }
         }
         if (editing != null) SecondaryButton("Discard", onClose, Modifier.fillMaxWidth())

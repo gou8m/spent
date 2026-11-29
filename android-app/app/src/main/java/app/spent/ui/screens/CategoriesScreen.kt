@@ -355,11 +355,11 @@ private fun CategoryFormSheet(container: AppContainer, editing: Category?, defau
             )
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Icon", Modifier.padding(start = 4.dp))
+            SectionLabel("Icon")
             IconPicker(icon, iconChoices, color) { icon = it }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Colour", Modifier.padding(start = 4.dp))
+            SectionLabel("Colour")
             SwatchPicker(color, colorChoices) { color = it }
         }
     }

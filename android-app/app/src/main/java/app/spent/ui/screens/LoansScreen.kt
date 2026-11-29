@@ -632,7 +632,7 @@ internal fun AddLoanSheet(container: AppContainer, defaultDirection: String, cur
                 PillField(if (borrowed) "Borrowed from" else "Lent to", who, { who = it; errors = errors - "who" }, placeholder = "e.g. Suresh, a bank", error = errors["who"])
                 Reveal(borrowed, gap = false) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel("Who is it", Modifier.padding(start = 4.dp))
+                        SectionLabel("Who is it")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("FRIEND" to "Friend", "FAMILY" to "Family", "LENDER" to "Lender", "BANK" to "Bank").forEach { (v, l) ->
                                 SelectChip(l, counterparty == v, { counterparty = v }, Modifier.weight(1f))
@@ -662,7 +662,7 @@ internal fun AddLoanSheet(container: AppContainer, defaultDirection: String, cur
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel("More details", Modifier.padding(start = 4.dp))
+                    SectionLabel("More details")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         DetailChip("calendar-clock", "Repay by", showDue, Modifier.weight(1f)) { showDue = !showDue }
                         DetailChip("coins", "Currency", showCurrency, Modifier.weight(1f)) { showCurrency = !showCurrency }

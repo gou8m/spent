@@ -261,7 +261,7 @@ private fun NewGroupSheet(container: AppContainer, currency: String, onClose: ()
         PillField("Group name", name, { name = it }, placeholder = "e.g. Goa trip, Flat")
         SelectField("Currency", GROUP_CURRENCIES.firstOrNull { it.first == code }?.let { "${it.first} — ${it.second}" }, GROUP_CURRENCIES.map { it.first to "${it.first} — ${it.second}" }, { code = it })
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Who is in it", Modifier.padding(start = 4.dp))
+            SectionLabel("Who is in it")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PillField(null, person, { person = it }, Modifier.weight(1f), placeholder = "Add a name", onImeAction = { addPerson() })
                 Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable({ addPerson() }, scaleTo = 0.92f), contentAlignment = Alignment.Center) {
@@ -695,7 +695,7 @@ internal fun ExpenseSheet(
                     DateField("Date", date, { date = it }, Modifier.weight(1f))
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel("Paid by", Modifier.padding(start = 4.dp))
+                    SectionLabel("Paid by")
                     ChipFlow {
                         active.forEach { m ->
                             SelectChip(m.name, paidById == m.id, { if (!linked) paidById = m.id }, Modifier.alpha(if (linked && paidById != m.id) 0.4f else 1f))
@@ -703,7 +703,7 @@ internal fun ExpenseSheet(
                     }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel("Split", Modifier.padding(start = 4.dp))
+                    SectionLabel("Split")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SPLIT_TYPES.forEach { (value, label) -> CenterChip(label, type == value, { chooseType(value) }, Modifier.weight(1f)) }
                     }
@@ -834,7 +834,7 @@ private fun SettleSheet(container: AppContainer, group: GroupDetail, prefill: Se
     @Composable
     fun Picker(label: String, value: String, set: (String) -> Unit, other: String) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel(label, Modifier.padding(start = 4.dp))
+            SectionLabel(label)
             ChipFlow {
                 active.forEach { m ->
                     SelectChip(m.name, value == m.id, { if (other != m.id) set(m.id) }, Modifier.alpha(if (other == m.id) 0.4f else 1f))
@@ -920,14 +920,14 @@ private fun ManageSheet(container: AppContainer, group: GroupDetail, onClose: ()
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             SheetTitleRow("Group", onClose)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("Name", Modifier.padding(start = 4.dp))
+                SectionLabel("Name")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     PillField(null, name, { name = it }, Modifier.weight(1f))
                     SecondaryButton("Save", { run({ container.repo.act("renameGroupAction", group.id, name) }, "Renamed") }, enabled = !busy && name.isNotBlank() && name.trim() != group.name)
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionLabel("People", Modifier.padding(start = 4.dp))
+                SectionLabel("People")
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2)) {
                     group.members.filter { !it.removed }.forEachIndexed { i, m ->
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))

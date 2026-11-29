@@ -502,7 +502,7 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
         }
         AmountField(amount, { amount = it }, currency, label = "Limit", big = false, error = amountError)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Period", Modifier.padding(start = 4.dp))
+            SectionLabel("Period")
             Segmented(PERIODS.map { it.first to it.second }, period, { period = it })
         }
         if (period == "CUSTOM") {
@@ -516,7 +516,7 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
         if (pickStart) PickDateDialog(start, onPick = { start = it; pickStart = false }, onDismiss = { pickStart = false })
         if (pickEnd) PickDateDialog(end ?: start, onPick = { end = it; pickEnd = false; endError = null }, onDismiss = { pickEnd = false })
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Categories counted (optional — leave empty to cover all spending)", Modifier.padding(start = 4.dp))
+            SectionLabel("Categories counted (optional — leave empty to cover all spending)")
             // As the website: one closed field ("All spending" until something is picked) that opens the list.
             var pickerOpen by remember { mutableStateOf(false) }
             val chosen = grouped.filter { it.id in picked }
@@ -569,7 +569,7 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
 fun OptionalDateField(label: String, value: LocalDate?, onClick: () -> Unit, modifier: Modifier = Modifier, error: String? = null) {
     val c = Spent.colors
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionLabel(label, Modifier.padding(start = 4.dp))
+        SectionLabel(label)
         Row(
             Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

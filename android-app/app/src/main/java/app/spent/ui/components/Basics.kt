@@ -171,9 +171,9 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
         text.uppercase(),
         modifier = modifier,
         color = Spent.colors.textSecondary,
-        fontSize = 12.5.sp,
+        fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.6.sp,
+        letterSpacing = 0.325.sp,
     )
 }
 

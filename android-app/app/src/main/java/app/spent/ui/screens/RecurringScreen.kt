@@ -553,12 +553,12 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Category", Modifier.padding(start = 4.dp))
+            SectionLabel("Category")
             SelectField(null, categories.firstOrNull { it.id == categoryId }?.name, categories.map { it.id to it.name }, { pickCategory(it) }, placeholder = "Choose a category", error = errors["categoryId"] != null)
             if (errors["categoryId"] != null) Text(errors["categoryId"]!!, color = c.expense, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Repeats", Modifier.padding(start = 4.dp))
+            SectionLabel("Repeats")
             Segmented(FREQUENCIES.map { it.first to it.second }, frequency, { frequency = it })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

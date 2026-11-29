@@ -57,13 +57,25 @@ fun PillField(
     singleLine: Boolean = true,
     prefix: String? = null,
     contentType: androidx.compose.ui.autofill.ContentType? = null,
+    /** A short hint shown from a small (i) beside the label. */
+    labelInfo: String? = null,
+    /** A small action at the right end of the label row ("Forgot password?"). */
+    labelAction: (@Composable () -> Unit)? = null,
 ) {
     val c = Spent.colors
     var visible by remember { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) SectionLabel(label, Modifier.padding(start = 4.dp))
+        if (label != null && (labelInfo != null || labelAction != null)) {
+            // Fixed at the label's own line height, so every field in a form sits on the same rhythm.
+            Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel(label)
+                if (labelInfo != null) InfoPopover(labelInfo, Modifier.padding(start = 2.dp))
+                Box(Modifier.weight(1f))
+                labelAction?.invoke()
+            }
+        } else if (label != null) SectionLabel(label)
         Row(
             Modifier
                 .fillMaxWidth()
@@ -73,15 +85,15 @@ fun PillField(
                 .padding(horizontal = 18.dp),
             verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
         ) {
-            if (prefix != null) Text(prefix, color = c.textSecondary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(end = 6.dp, top = if (singleLine) 0.dp else 16.dp))
+            if (prefix != null) Text(prefix, color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(end = 6.dp, top = if (singleLine) 0.dp else 16.dp))
             Box(Modifier.weight(1f).padding(top = if (singleLine) 0.dp else 16.dp)) {
-                if (value.isEmpty()) Text(placeholder, color = c.textSecondary.copy(alpha = 0.7f), fontSize = 16.sp)
+                if (value.isEmpty()) Text(placeholder, color = c.textSecondary.copy(alpha = 0.7f), fontSize = 15.sp)
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = singleLine,
                     interactionSource = interaction,
-                    textStyle = TextStyle(color = c.textPrimary, fontSize = 16.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.SemiBold),
+                    textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.Normal),
                     cursorBrush = SolidColor(c.accent),
                     visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),

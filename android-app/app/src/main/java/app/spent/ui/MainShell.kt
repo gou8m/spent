@@ -535,17 +535,17 @@ private fun BubbleBar(currentRoute: String?, onSelect: (String) -> Unit, modifie
                 TABS.forEachIndexed { i, tab ->
                     val on = i == selected
                     val tint = androidx.compose.animation.animateColorAsState(if (on) c.textOnAccent else c.textSecondary, tween(260), label = "tabTint").value
-                    val iconScale by animateFloatAsState(if (on) 1.12f else 1f, Motion.springy(), label = "tabIcon")
-                    val labelLift by animateFloatAsState(if (on) 0f else 1f, tween(Motion.FADE_IN_MS, easing = Motion.EmphasizedDecel), label = "tabLabel")
+                    // The website's tab, exactly: a 21px icon, 2px gap, an 11px label on a line exactly 11px tall.
                     Column(
                         Modifier.weight(1f).fillMaxHeight().pressable({ onSelect(tab.route) }, scaleTo = 0.9f),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
+                        verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                     ) {
-                        Box(Modifier.graphicsLayer { scaleX = iconScale; scaleY = iconScale; translationY = -1.5.dp.toPx() * (1f - labelLift) }) {
-                            LucideIcon(tab.icon, size = 21.dp, tint = tint, strokeWidth = if (on) 2.4f else 2f)
-                        }
-                        Text(tab.label, color = tint, fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(top = 2.dp).graphicsLayer { alpha = 1f - 0.25f * labelLift })
+                        LucideIcon(tab.icon, size = 21.dp, tint = tint, strokeWidth = if (on) 2.4f else 2f)
+                        Text(
+                            tab.label, color = tint, fontSize = 11.sp, lineHeight = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1,
+                            style = androidx.compose.ui.text.TextStyle(lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center, androidx.compose.ui.text.style.LineHeightStyle.Trim.None)),
+                        )
                     }
                 }
             }

@@ -228,7 +228,7 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                 }
                                 if (m == AuthMode.SIGN_UP) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SectionLabel("Primary currency", Modifier.padding(start = 4.dp))
+                                        SectionLabel("Primary currency")
                                         ChipFlow { CURRENCY_CODES.forEach { code -> SelectChip(code, currency == code, { currency = code }) } }
                                         Text("Changeable up to 3 times.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
                                     }
