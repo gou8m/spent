@@ -52,7 +52,7 @@ export function BackupCard({ lastBackupAt, email }: { lastBackupAt: Date | null;
 
   return (
     <>
-      <section className="rounded-[28px] px-5.5 py-5 text-hero-text" style={{ background: "var(--hero-gradient)" }}>
+      <section className="rounded-[26px] p-5 text-hero-text" style={{ background: "var(--hero-gradient)" }}>
         <div className="flex items-center gap-2.5 text-[0.9375rem] font-bold text-hero-text-secondary">
           <ShieldCheck size={20} strokeWidth={2} />
           Backup
@@ -61,20 +61,20 @@ export function BackupCard({ lastBackupAt, email }: { lastBackupAt: Date | null;
         <a
           href="/api/export/backup"
           download
-          className="mt-4 flex h-13 w-full items-center justify-center gap-2 rounded-[18px] bg-accent text-[0.9375rem] font-bold text-text-on-accent transition-colors hover:bg-accent-hover"
+          className="mt-4 flex h-13 w-full items-center justify-center gap-2 rounded-[18px] bg-white/20 text-[0.9375rem] font-bold text-hero-text transition-colors hover:bg-white/25"
         >
           <Download size={18} strokeWidth={2} />
           Download backup
         </a>
       </section>
 
-      <section className="rounded-3xl bg-surface-2 px-4.5 py-4">
+      <section className="rounded-[26px] bg-surface-2 p-5">
         <h2 className="text-[1.0625rem] font-bold text-text-primary">Restore from backup</h2>
         <p className="mt-1 text-[0.8125rem] leading-snug text-text-secondary">Replaces all your data with the file.</p>
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="mt-3 flex h-13 w-full items-center justify-center gap-2 rounded-[18px] bg-surface text-[0.9375rem] font-bold text-text-primary transition-colors hover:bg-surface-3"
+          className="mt-4 flex h-13 w-full items-center justify-center gap-2 rounded-[18px] bg-surface text-[0.9375rem] font-bold text-text-primary transition-colors hover:bg-surface-3"
         >
           <Upload size={18} strokeWidth={2} />
           Restore
@@ -82,7 +82,7 @@ export function BackupCard({ lastBackupAt, email }: { lastBackupAt: Date | null;
         <input ref={fileInputRef} type="file" accept="application/json" className="hidden" onChange={handleFileSelect} />
       </section>
 
-      <section className="rounded-3xl bg-error-subtle px-4.5 py-4">
+      <section className="rounded-[26px] bg-error-subtle p-5">
         <h2 className="text-[1.0625rem] font-bold text-error">Danger zone</h2>
         <p className="mt-1 text-[0.8125rem] leading-snug text-error/80">
           Resets everything to a fresh start. Back up first.
@@ -90,7 +90,7 @@ export function BackupCard({ lastBackupAt, email }: { lastBackupAt: Date | null;
         <button
           type="button"
           onClick={() => setIsClearOpen(true)}
-          className="mt-3 h-12.5 w-full rounded-[18px] bg-surface text-[0.9375rem] font-bold text-error transition-opacity hover:opacity-90"
+          className="mt-4 h-13 w-full rounded-[18px] bg-surface text-[0.9375rem] font-bold text-error transition-opacity hover:opacity-90"
         >
           Clear all data
         </button>

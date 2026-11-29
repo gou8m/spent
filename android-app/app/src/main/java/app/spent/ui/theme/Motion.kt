@@ -39,11 +39,11 @@ object Motion {
  * a long lazy list never replays the animation.
  */
 @Composable
-fun Modifier.fadeUpOnAppear(index: Int = 0, rise: Dp = 10.dp, maxAnimated: Int = 12): Modifier {
+fun Modifier.fadeUpOnAppear(index: Int = 0, rise: Dp = 8.dp, maxAnimated: Int = 12): Modifier {
     val progress = remember { Animatable(if (index >= maxAnimated) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (progress.value < 1f) {
-            progress.animateTo(1f, tween(Motion.FADE_UP_MS, delayMillis = index.coerceIn(0, 10) * 40, easing = Motion.EmphasizedDecel))
+            progress.animateTo(1f, tween(260, delayMillis = index.coerceIn(0, 8) * 30, easing = Motion.EmphasizedDecel))
         }
     }
     return this.graphicsLayer {
@@ -53,20 +53,30 @@ fun Modifier.fadeUpOnAppear(index: Int = 0, rise: Dp = 10.dp, maxAnimated: Int =
     }
 }
 
+/** What each hero amount last showed, for the whole run of the app, so coming back to a screen never replays the count-up. */
+private val lastShown = java.util.concurrent.ConcurrentHashMap<String, Double>()
+
 /**
- * Count-up for hero amounts: returns a value that animates from 0 (on first show) or from the previous
- * value (on change) to [target], landing exactly on it. Format the result yourself, e.g. `money(animatedAmount(x))`.
+ * Count-up for hero amounts. It runs once per app start (from 0), and again only when the figure itself changes
+ * (from what was last shown to the new value). Returning to a screen shows the figure at once. Lands exactly on
+ * [target]. Format the result yourself, e.g. `money(animatedAmount("home.balance", x))`.
  */
 @Composable
-fun animatedAmount(target: Double, durationMs: Int = 700): Double {
-    val progress = remember { Animatable(0f) }
-    val from = remember { doubleArrayOf(0.0) }
-    val to = remember { doubleArrayOf(target) }
-    LaunchedEffect(target) {
+fun animatedAmount(key: String, target: Double, durationMs: Int = 700): Double {
+    val start = remember(key) { lastShown[key] ?: 0.0 }
+    val progress = remember(key) { Animatable(if (start == target) 1f else 0f) }
+    val from = remember(key) { doubleArrayOf(start) }
+    val to = remember(key) { doubleArrayOf(target) }
+    LaunchedEffect(key, target) {
+        if (to[0] == target && progress.value >= 1f) {
+            lastShown[key] = target
+            return@LaunchedEffect
+        }
         from[0] = from[0] + (to[0] - from[0]) * progress.value
         to[0] = target
         progress.snapTo(0f)
         progress.animateTo(1f, tween(durationMs, easing = Motion.EmphasizedDecel))
+        lastShown[key] = target
     }
     val p = progress.value
     return if (p >= 1f) target else from[0] + (to[0] - from[0]) * p

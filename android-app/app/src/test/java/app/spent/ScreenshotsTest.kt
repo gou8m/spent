@@ -123,6 +123,9 @@ class ScreenshotsTest {
         shot(name)
     }
 
+    @Test fun signup() { val c = container(); draw(false) { LoginScreen(c, startMode = "signup") }; shot("signup") }
+    @Test fun forgot() { val c = container(); draw(false) { LoginScreen(c, startMode = "forgot") }; shot("forgot") }
+    @Test fun deleteAccount() = stack("delete") { app.spent.ui.screens.DeleteAccountSheet(it, "qa-test-agent@spentonline.in", {}, {}) }
     @Test fun budgets() = stack("budgets") { BudgetsScreen(it) {} }
     @Test fun goals() = stack("goals") { GoalsScreen(it) {} }
     @Test fun recurring() = stack("recurring") { RecurringScreen(it) {} }
@@ -130,11 +133,10 @@ class ScreenshotsTest {
     @Test fun reports() = stack("reports") { ReportsScreen(it, {}) }
     @Test fun categories() = stack("categories") { CategoriesScreen(it) {} }
     @Test fun preferences() = stack("preferences") { PreferencesScreen(it) {} }
-    @Test fun profile() = stack("profile") { ProfileScreen(it) {} }
+    @Test fun profile() = stack("profile") { ProfileScreen(it, onBack = {}) }
     @Test fun about() = stack("about") { AboutScreen(onBack = {}) }
     @Test fun backup() = stack("backup") { BackupScreen(it) {} }
     @Test fun loans() = stack("loans") { app.spent.ui.screens.LoansScreen(it, {}) {} }
-    @Test fun contact() = stack("contact") { app.spent.ui.screens.ContactScreen(it) {} }
     @Test fun addSheet() = stack("add") { app.spent.ui.screens.TransactionFormSheet(it, null, "EXPENSE", {}, {}) }
     @Test fun getStarted() = stack("getstarted") { app.spent.ui.screens.GetStartedScreen(onDone = {}, signedIn = false) }
     @Test fun terms() = stack("terms") { app.spent.ui.screens.TermsScreen(onBack = {}) }

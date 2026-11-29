@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import app.spent.ui.components.LucideIcon
 import app.spent.ui.components.pressable
+
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -96,37 +97,20 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StackHeader("Backup & restore", onBack)
         Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            HeroCard {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        LucideIcon("shield-check", size = 20.dp, tint = c.heroTextSecondary)
-                        Text("Backup", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text("A full copy of your data", color = c.heroText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp)
-                    Row(
-                        Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).pressable({ if (!busy) save.launch("spent-backup-${LocalDate.now()}.json") }, scaleTo = 0.98f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        LucideIcon("download", size = 18.dp, tint = c.heroText)
-                        Text(if (busy) "Saving…" else "Download backup", color = c.heroText, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
-                    }
-                }
-            }
-            SurfaceCard {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Restore from backup", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Replaces all your data with the file.", color = c.textSecondary, fontSize = 13.5.sp)
-                    SecondaryButton("Restore", { pick.launch(arrayOf("application/json", "text/plain", "*/*")) }, Modifier.fillMaxWidth(), icon = "upload", onCard = true)
-                }
-            }
-            SurfaceCard(color = c.expenseSubtle) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Danger zone", color = c.expense, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Resets everything to a fresh start. Back up first.", color = c.expense.copy(alpha = 0.85f), fontSize = 13.5.sp)
-                    SecondaryButton("Clear all data", { confirmClear = true }, Modifier.fillMaxWidth(), destructive = true, onCard = true)
-                }
-            }
+            OptionCard(
+                icon = "shield-check", kicker = "Backup", title = "A full copy of your data", text = null,
+                button = if (busy) "Saving\u2026" else "Download backup", buttonIcon = "download",
+                tone = OptionTone.Hero, onClick = { if (!busy) save.launch("spent-backup-${LocalDate.now()}.json") },
+            )
+            OptionCard(
+                icon = "upload", kicker = null, title = "Restore from backup", text = "Replaces all your data with the file.",
+                button = "Restore", buttonIcon = "upload", tone = OptionTone.Neutral,
+                onClick = { pick.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            )
+            OptionCard(
+                icon = "triangle-alert", kicker = null, title = "Danger zone", text = "Resets everything to a fresh start. Back up first.",
+                button = "Clear all data", buttonIcon = "trash-2", tone = OptionTone.Danger, onClick = { confirmClear = true },
+            )
             if (message != null) Text(message!!, color = c.textSecondary, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -306,6 +290,44 @@ fun MenuSheet(onClose: () -> Unit, onPick: (String) -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+
+private enum class OptionTone { Hero, Neutral, Danger }
+
+/**
+ * One of the three choices on Backup and restore. All three share one layout: a small icon tile, a title (and a line
+ * of help), then a full-width pill button, so they sit in a steady rhythm and read as a set.
+ */
+@Composable
+private fun OptionCard(icon: String, kicker: String?, title: String, text: String?, button: String, buttonIcon: String, tone: OptionTone, onClick: () -> Unit) {
+    val c = Spent.colors
+    val shape = RoundedCornerShape(26.dp)
+    val bg = when (tone) { OptionTone.Hero -> Modifier.background(c.heroBrush, shape); OptionTone.Neutral -> Modifier.background(c.surface2, shape); OptionTone.Danger -> Modifier.background(c.expenseSubtle, shape) }
+    val titleColor = when (tone) { OptionTone.Hero -> c.heroText; OptionTone.Neutral -> c.textPrimary; OptionTone.Danger -> c.expense }
+    val textColor = when (tone) { OptionTone.Hero -> c.heroTextSecondary; OptionTone.Neutral -> c.textSecondary; OptionTone.Danger -> c.expense.copy(alpha = 0.85f) }
+    val tileBg = when (tone) { OptionTone.Hero -> Color.White.copy(alpha = 0.2f); OptionTone.Neutral -> c.surface; OptionTone.Danger -> c.surface }
+    val tileFg = when (tone) { OptionTone.Hero -> c.heroText; OptionTone.Neutral -> c.accent; OptionTone.Danger -> c.expense }
+    val pillBg = when (tone) { OptionTone.Hero -> Color.White.copy(alpha = 0.2f); else -> c.surface }
+    val pillFg = when (tone) { OptionTone.Hero -> c.heroText; OptionTone.Neutral -> c.textPrimary; OptionTone.Danger -> c.expense }
+    Column(Modifier.fillMaxWidth().then(bg).padding(20.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(tileBg), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 22.dp, tint = tileFg) }
+            Column(Modifier.weight(1f)) {
+                if (kicker != null) Text(kicker, color = textColor, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
+                Text(title, color = titleColor, fontSize = if (tone == OptionTone.Hero) 20.sp else 17.sp, lineHeight = if (tone == OptionTone.Hero) 26.sp else 24.sp, fontWeight = if (tone == OptionTone.Hero) FontWeight.ExtraBold else FontWeight.Bold, letterSpacing = (-0.3).sp)
+            }
+        }
+        if (text != null) Text(text, color = textColor, fontSize = 13.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 10.dp))
+        Row(
+            Modifier.padding(top = 16.dp).fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(pillBg).pressable(onClick, scaleTo = 0.97f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            LucideIcon(buttonIcon, size = 18.dp, tint = pillFg)
+            Text(button, color = pillFg, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

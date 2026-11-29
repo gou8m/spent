@@ -943,7 +943,8 @@ fun TransactionFormSheet(
             else if (isBorrowingCategory && due != null) mapOf<String, Any?>("direction" to "BORROWED", "counterpartyType" to counterparty, "dueDate" to due.toIsoStart()) + interest
             else null
         val status = if (loan == null && !isRepaying && activeGoalId == null && date.isAfter(LocalDate.now())) "UPCOMING" else "COMPLETED"
-        val finalTitle = (if (title.isEmpty()) (if (type == "TRANSFER") "Transfer" else categories.firstOrNull { it.id == categoryId }?.name ?: "") else title).trim()
+        // A merchant or source is required (a transfer is simply called "Transfer"); it is no longer filled in from the category.
+        val finalTitle = (if (title.isBlank()) (if (type == "TRANSFER") "Transfer" else "") else title).trim()
 
         if (showLendPrompt) return run { errors = mapOf("lendChoice" to "Choose lending or gift") }
         if (showBorrowPrompt) return run { errors = mapOf("borrowChoice" to "Choose one") }
@@ -1274,7 +1275,7 @@ fun TransactionFormSheet(
                 Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
                 Row(Modifier.fillMaxWidth().background(c.bg).padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (isEdit) SecondaryButton("Discard", { (onDiscard ?: onClose)() }, enabled = !saving)
-                    PrimaryButton(saveLabel, { save() }, Modifier.weight(1f), loading = saving)
+                    PrimaryButton(saveLabel, { save() }, Modifier.weight(1f), loading = saving, large = true)
                 }
             }
         }

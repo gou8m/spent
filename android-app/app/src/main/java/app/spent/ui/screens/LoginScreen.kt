@@ -69,11 +69,11 @@ private enum class AuthMode { SIGN_IN, SIGN_UP, FORGOT, SENT }
 
 /** Sign in, create an account, or ask for a password reset link. Account steps use the website's own server rules. */
 @Composable
-fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOpenLegal: (LegalPage) -> Unit = {}) {
+fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOpenLegal: (LegalPage) -> Unit = {}, startMode: String = "signin") {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    var mode by remember { mutableStateOf(AuthMode.SIGN_IN) }
+    var mode by remember { mutableStateOf(when (startMode) { "signup" -> AuthMode.SIGN_UP; "forgot" -> AuthMode.FORGOT; else -> AuthMode.SIGN_IN }) }
     var name by remember { mutableStateOf("") }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
@@ -111,6 +111,11 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                     val (message, code) = container.signIn(email, password)
                     error = message
                     needsVerification = code == "email-not-verified"
+                    if (message == null) {
+                        val saveEmail = email.trim()
+                        val savePassword = password
+                        container.scope.launch { app.spent.ui.PasswordSaver.offer(context, saveEmail, savePassword) }
+                    }
                 }
                 AuthMode.SIGN_UP -> {
                     val problem = step(
@@ -200,13 +205,13 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                             if (notice != null) Text(notice!!, color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp))
                             Column(Modifier.padding(top = 20.dp), verticalArrangement = Arrangement.spacedBy(if (m == AuthMode.SIGN_UP) 14.dp else 16.dp)) {
                                 if (m == AuthMode.SIGN_UP) PillField("Name", name, { name = it }, placeholder = "Alex Morgan")
-                                PillField("Email", email, { email = it }, placeholder = "you@example.com", keyboardType = KeyboardType.Email)
+                                PillField("Email", email, { email = it }, placeholder = "you@example.com", keyboardType = KeyboardType.Email, contentType = androidx.compose.ui.autofill.ContentType.EmailAddress)
                                 if (m == AuthMode.SIGN_UP) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         DateField("Date of birth", birthday, { birthday = it }, Modifier.weight(1f))
                                         PillField("Phone (optional)", phone, { phone = it }, Modifier.weight(1f), placeholder = "Phone", keyboardType = KeyboardType.Phone)
                                     }
-                                    Text("Spent is for people aged 18 or over.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = (-6).dp))
+                                    Text("Spent is for people aged 18 or over.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
                                 }
                                 if (m != AuthMode.FORGOT) {
                                     PillField(
@@ -215,10 +220,11 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                         { password = it },
                                         placeholder = if (m == AuthMode.SIGN_UP) "At least 8 characters" else "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022",
                                         password = true,
+                                        contentType = if (m == AuthMode.SIGN_UP) androidx.compose.ui.autofill.ContentType.NewPassword else androidx.compose.ui.autofill.ContentType.Password,
                                         imeAction = if (m == AuthMode.SIGN_IN) ImeAction.Done else ImeAction.Next,
                                         onImeAction = { if (m == AuthMode.SIGN_IN) submit() },
                                     )
-                                    if (m == AuthMode.SIGN_UP) Text("Uppercase, lowercase, a number, and a symbol.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = (-8).dp))
+                                    if (m == AuthMode.SIGN_UP) Text("Uppercase, lowercase, a number, and a symbol.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
                                 }
                                 if (m == AuthMode.SIGN_UP) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -244,6 +250,8 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                     onClick = { submit() },
                                     loading = busy,
                                     enabled = ready,
+                                    large = true,
+                                    corner = 20.dp,
                                 )
                             }
                             if ((m == AuthMode.SIGN_IN || m == AuthMode.SIGN_UP) && GoogleSignIn.available) {

@@ -98,9 +98,11 @@ class AppContainer(app: Application, apiOverride: ApiClient? = null) {
         e.message
     }
 
-    suspend fun signOut() {
-        api.logout()
+    /** Instant: the phone forgets the person first, the server is told in the background. */
+    fun signOut() {
+        val refresh = api.clearLocalSession()
         repo.clearCache()
         _session.value = Session.SignedOut
+        scope.launch { api.revoke(refresh) }
     }
 }

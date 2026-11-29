@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/db";
 import { publicUser } from "@/lib/api/user";
+import { isUserVerified } from "@/lib/verified";
 import { getCurrentUser } from "@/lib/data/user";
 import { getAccounts } from "@/lib/data/accounts";
 import { getRunningBalances } from "@/lib/balances";
@@ -100,8 +101,9 @@ async function bootstrap(userId: string) {
     },
     user.readNotificationIds,
   ).catch(() => []);
+  const verified = await isUserVerified(user.id, user.email).catch(() => false);
   return {
-    user: publicUser(user),
+    user: { ...publicUser(user), verified },
     accounts,
     expenseCategories: expenseRaw.map((c) => ({ ...c, usageCount: expenseUsage[c.id] ?? 0 })),
     incomeCategories: incomeRaw.map((c) => ({ ...c, usageCount: incomeUsage[c.id] ?? 0 })),
@@ -116,7 +118,10 @@ async function bootstrap(userId: string) {
 /** Read-only calls. Each takes the signed-in user's id plus a JSON arguments object. */
 export const QUERIES: Record<string, Query> = {
   bootstrap: (userId) => bootstrap(userId),
-  me: async (userId) => publicUser(await loadUser(userId)),
+  me: async (userId) => {
+    const user = await loadUser(userId);
+    return { ...publicUser(user), verified: await isUserVerified(user.id, user.email).catch(() => false) };
+  },
   dashboard: async (userId) => getDashboardData(userId, (await loadUser(userId)).currency),
   transactions: (userId, a) => getTransactions(userId, toFilters(a)),
   runningBalances: (userId) => getRunningBalances(userId),

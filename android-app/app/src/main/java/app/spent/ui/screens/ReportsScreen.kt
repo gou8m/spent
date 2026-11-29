@@ -171,7 +171,7 @@ private fun Story(income: Long, expense: Long, currency: String, phrase: String)
             }
             Column(Modifier.weight(1f)) {
                 Text(if (over) "You spent more than you earned $phrase" else "You saved $phrase", color = tint2, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text(whole(app.spent.ui.theme.animatedAmount(abs(saved).toDouble()).roundToLong()), color = tint, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+                Text(whole(app.spent.ui.theme.animatedAmount("reports.saved", abs(saved).toDouble()).roundToLong()), color = tint, fontSize = 30.sp, lineHeight = 38.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.9).sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
                 Text(
                     if (income > 0) (if (over) "short, from ${whole(income)} earned" else "of ${whole(income)} earned") else "No income recorded",
                     color = tint2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp),

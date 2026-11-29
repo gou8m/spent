@@ -26,6 +26,9 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,7 +101,13 @@ fun HomeScreen(
                     Text("Spent.", color = c.accent, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp, modifier = Modifier.weight(1f))
                     Box {
                         SquareIconButton("bell", "Notifications", onOpenNotifications)
-                        if (notificationCount > 0) Box(Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp).size(10.dp).clip(CircleShape).background(c.expense))
+                        if (notificationCount > 0) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).offset(x = 6.dp, y = (-6).dp).defaultMinSize(minWidth = 20.dp, minHeight = 20.dp)
+                                    .background(c.expense, CircleShape).border(2.dp, c.bg, CircleShape).padding(horizontal = 5.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(if (notificationCount > 9) "9+" else notificationCount.toString(), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Bold) }
+                        }
                     }
                     Box(Modifier.width(12.dp))
                     SquareIconButton("menu", "Menu", onOpenMenu)
@@ -308,7 +317,7 @@ private fun BalanceCard(data: Dashboard, container: AppContainer, onOpenAccounts
         HeroCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Total Balance", color = c.heroText.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.pressable(onOpenAccounts, scaleTo = 0.99f))
-                Text(formatMoney(app.spent.ui.theme.animatedAmount(data.totalBalance.toDouble()).let { Math.round(it) }, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.32).sp, maxLines = 1)
+                Text(formatMoney(app.spent.ui.theme.animatedAmount("home.balance", data.totalBalance.toDouble()).let { Math.round(it) }, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.32).sp, maxLines = 1)
                 Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatTile("Income", "+" + formatMoney(data.income, currency), Modifier.weight(1f))
                     StatTile("Spent", "-" + formatMoney(data.expense, currency), Modifier.weight(1f))

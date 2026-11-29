@@ -25,6 +25,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -54,6 +56,7 @@ fun PillField(
     error: String? = null,
     singleLine: Boolean = true,
     prefix: String? = null,
+    contentType: androidx.compose.ui.autofill.ContentType? = null,
 ) {
     val c = Spent.colors
     var visible by remember { mutableStateOf(false) }
@@ -83,7 +86,7 @@ fun PillField(
                     visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),
                     keyboardActions = KeyboardActions(onAny = { onImeAction?.invoke() }),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().then(if (contentType != null) Modifier.semantics { this.contentType = contentType } else Modifier),
                 )
             }
             if (password) {

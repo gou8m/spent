@@ -28,6 +28,8 @@ data class User(
     val pendingEmail: String? = null,
     val lastBackupAt: String? = null,
     val createdAt: String? = null,
+    /** The website's "active user" tick, shown beside the name on Settings. */
+    val verified: Boolean = false,
 )
 
 @Serializable

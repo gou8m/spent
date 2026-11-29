@@ -91,6 +91,7 @@ fun ConfirmDialog(
 ) {
     val c = app.spent.ui.theme.Spent.colors
     androidx.compose.ui.window.Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+        app.spent.ui.OverlayMarker()
         androidx.compose.foundation.layout.Column(
             androidx.compose.ui.Modifier.fillMaxWidth().background(c.surface, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(24.dp),
         ) {
@@ -148,6 +149,7 @@ fun IconColorRow(
 fun PickDateDialog(initial: java.time.LocalDate, onPick: (java.time.LocalDate) -> Unit, onDismiss: () -> Unit) {
     val c = app.spent.ui.theme.Spent.colors
     val state = androidx.compose.material3.rememberDatePickerState(initialSelectedDateMillis = initial.atStartOfDay().toInstant(java.time.ZoneOffset.UTC).toEpochMilli())
+    app.spent.ui.OverlayMarker()
     androidx.compose.material3.DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
@@ -173,6 +175,7 @@ fun FormDialog(
 ) {
     val c = app.spent.ui.theme.Spent.colors
     androidx.compose.ui.window.Dialog(onDismissRequest = { if (!saving) onDismiss() }, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        app.spent.ui.OverlayMarker()
         androidx.compose.foundation.layout.Column(
             Modifier.padding(horizontal = 16.dp).widthIn(max = 384.dp).fillMaxWidth().background(c.surface, androidx.compose.foundation.shape.RoundedCornerShape(28.dp)).padding(22.dp),
         ) {

@@ -114,7 +114,7 @@ fun NotificationPermissionPrompt(container: AppContainer, enabled: Boolean) {
             container.prefs.notificationsAsked = true
             return@LaunchedEffect
         }
-        delay(25_000)
+        delay(2_500)
         show = true
     }
     if (show) {

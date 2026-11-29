@@ -118,7 +118,7 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
                     Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(24.dp),
                 ) {
                     Text("Net worth", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(formatMoney(app.spent.ui.theme.animatedAmount((assets - owed).toDouble()).roundToLong(), currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
+                    Text(formatMoney(app.spent.ui.theme.animatedAmount("accounts.net", (assets - owed).toDouble()).roundToLong(), currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
                     Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StatTile("Assets", formatMoney(assets, currency), Modifier.weight(1f))
                         StatTile("Owed", formatMoney(owed, currency), Modifier.weight(1f))

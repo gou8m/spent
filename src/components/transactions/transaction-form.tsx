@@ -413,7 +413,7 @@ export function TransactionForm({
       transferToAccountId: type === "TRANSFER" ? transferToAccountId : undefined,
       transferToAmount: isCrossCurrency && transferToAmount ? Number(transferToAmount) : undefined,
       categoryId: type === "TRANSFER" ? undefined : categoryId,
-      title: title || (type === "TRANSFER" ? "Transfer" : categories.find((c) => c.id === categoryId)?.name || ""),
+      title: title.trim() || (type === "TRANSFER" ? "Transfer" : ""),
       note,
       date: new Date(date),
       status: entryStatus,

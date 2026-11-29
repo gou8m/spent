@@ -39,6 +39,7 @@ fun SpentSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Uni
             Box(Modifier.padding(top = 10.dp, bottom = 6.dp).width(40.dp).height(5.dp).background(c.borderStrong, RoundedCornerShape(3.dp)))
         },
     ) {
+        app.spent.ui.OverlayMarker()
         Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding(), horizontalAlignment = Alignment.Start) { content() }
     }
 }

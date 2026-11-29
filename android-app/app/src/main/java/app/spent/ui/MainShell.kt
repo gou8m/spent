@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -51,6 +52,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
@@ -135,33 +141,32 @@ private typealias EnterT = AnimatedContentTransitionScope<NavBackStackEntry>.() 
 private typealias ExitT = AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition
 
 /**
- * Tab to tab (and stack back to a tab): fade-through with a tiny scale. Pushed screens slide in from the end
- * with a soft fade, while the screen underneath drifts back a little (parallax).
+ * Screen motion, tuned to the website's crossfade: tab to tab is a clean crossfade; a pushed screen comes in with
+ * a short shared-axis glide (a few percent of the width) while fading, and back reverses it. No scaling, so text
+ * never shimmers mid-animation.
  */
+private const val AXIS = 0.07f
 private val navEnter: EnterT = {
-    if (isTabRoute(targetState.destination.route)) {
-        fadeIn(tween(Motion.FADE_IN_MS, delayMillis = 70, easing = Motion.EmphasizedDecel)) +
-            scaleIn(tween(Motion.PUSH_MS, delayMillis = 40, easing = Motion.EmphasizedDecel), initialScale = 0.985f)
+    if (isTabRoute(targetState.destination.route) && isTabRoute(initialState.destination.route)) {
+        fadeIn(tween(220, delayMillis = 40, easing = LinearEasing))
+    } else if (isTabRoute(targetState.destination.route)) {
+        slideInHorizontally(tween(Motion.PUSH_MS, easing = Motion.EmphasizedDecel)) { -(it * AXIS).toInt() } + fadeIn(tween(220, delayMillis = 60))
     } else {
-        slideInHorizontally(tween(Motion.PUSH_MS, easing = Motion.Emphasized)) { it / 3 } +
-            fadeIn(tween(Motion.FADE_IN_MS, easing = Motion.EmphasizedDecel))
+        slideInHorizontally(tween(Motion.PUSH_MS, easing = Motion.EmphasizedDecel)) { (it * AXIS).toInt() } + fadeIn(tween(220, delayMillis = 60))
     }
 }
 private val navExit: ExitT = {
-    if (isTabRoute(targetState.destination.route)) {
-        fadeOut(tween(Motion.FADE_OUT_MS, easing = LinearEasing))
+    if (isTabRoute(targetState.destination.route) && isTabRoute(initialState.destination.route)) {
+        fadeOut(tween(160, easing = LinearEasing))
     } else {
-        slideOutHorizontally(tween(Motion.PUSH_MS, easing = Motion.Emphasized)) { -it / 6 } +
-            fadeOut(tween(Motion.PUSH_MS, easing = Motion.Emphasized))
+        slideOutHorizontally(tween(Motion.PUSH_MS, easing = Motion.EmphasizedDecel)) { -(it * AXIS).toInt() } + fadeOut(tween(120))
     }
 }
 private val navPopEnter: EnterT = {
-    slideInHorizontally(tween(Motion.PUSH_MS, easing = Motion.Emphasized)) { -it / 6 } +
-        fadeIn(tween(Motion.FADE_IN_MS, easing = Motion.EmphasizedDecel))
+    slideInHorizontally(tween(Motion.PUSH_MS, easing = Motion.EmphasizedDecel)) { -(it * AXIS).toInt() } + fadeIn(tween(220, delayMillis = 60))
 }
 private val navPopExit: ExitT = {
-    slideOutHorizontally(tween(Motion.PUSH_MS, easing = Motion.Emphasized)) { it / 3 } +
-        fadeOut(tween(Motion.FADE_OUT_MS + 80, easing = LinearEasing))
+    slideOutHorizontally(tween(Motion.PUSH_MS, easing = Motion.EmphasizedDecel)) { (it * AXIS).toInt() } + fadeOut(tween(120))
 }
 
 @Composable
@@ -202,34 +207,63 @@ fun MainShell(container: AppContainer) {
     LaunchedEffect(Unit) { runCatching { app.spent.platform.Alerts.schedule(context) } }
     app.spent.ui.screens.NotificationPermissionPrompt(container, enabled = boot.data != null)
 
-    // The bar and the add button slide away as a list scrolls down and return on scroll up, like the web.
+    // The bar and the add button travel with the scroll, pixel for pixel, like the website: scroll down N and the bar
+    // moves N toward hidden, scroll up N and it comes back. Settings (one short screen) keeps its bar in place.
     val maxHidePx = with(LocalDensity.current) { 128.dp.toPx() }
+    val topGuardPx = with(LocalDensity.current) { 4.dp.toPx() }
     var navHide by remember { mutableFloatStateOf(0f) }
+    var scrolled by remember { mutableFloatStateOf(0f) }
     var lastTabRoute by remember { mutableStateOf(Routes.HOME) }
+    val hideAllowed by rememberUpdatedState(onTab && route != Routes.SETTINGS)
     LaunchedEffect(route) {
         if (onTab) lastTabRoute = route ?: Routes.HOME
         navHide = 0f
+        scrolled = 0f
     }
-    val scrollHide = remember(maxHidePx) {
+    val scrollHide = remember(maxHidePx, topGuardPx) {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                // Only react when something really scrolled, so a short page keeps its bar.
-                if (source == NestedScrollSource.UserInput && consumed.y != 0f) {
-                    navHide = (navHide - consumed.y).coerceIn(0f, maxHidePx)
-                }
+                if (!hideAllowed || consumed.y == 0f) return Offset.Zero
+                scrolled = (scrolled - consumed.y).coerceAtLeast(0f)
+                navHide = if (scrolled <= topGuardPx) 0f else (navHide - consumed.y).coerceIn(0f, maxHidePx)
                 return Offset.Zero
-            }
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                // Settle fully shown or fully hidden instead of stopping half way.
-                val target = if (navHide > maxHidePx * 0.5f) maxHidePx else 0f
-                if (navHide != target) animate(navHide, target, animationSpec = tween(Motion.FADE_IN_MS, easing = Motion.Sheet)) { v, _ -> navHide = v }
-                return Velocity.Zero
             }
         }
     }
 
-    Box(Modifier.fillMaxSize().background(c.bg).nestedScroll(scrollHide)) {
+    // Swipe left or right on a tab screen to go to the next or previous tab, like the website (ignored when a sheet
+    // is open, when a child already used the sideways movement, or when the movement is mostly vertical).
+    val tabIndex = TABS.indexOfFirst { it.route == route }
+    val swipe = Modifier.pointerInput(tabIndex) {
+        if (tabIndex < 0) return@pointerInput
+        val minDistance = 72.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+            val startTime = down.uptimeMillis
+            var ok = app.spent.ui.Overlays.open.intValue == 0
+            var end = down.position
+            var lastTime = startTime
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Final)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (change.isConsumed && kotlin.math.abs(change.position.x - change.previousPosition.x) > kotlin.math.abs(change.position.y - change.previousPosition.y)) ok = false
+                end = change.position
+                lastTime = change.uptimeMillis
+                if (!change.pressed) break
+            }
+            val dx = end.x - down.position.x
+            val dy = end.y - down.position.y
+            if (ok && lastTime - startTime <= 700 && kotlin.math.abs(dx) >= minDistance && kotlin.math.abs(dx) >= kotlin.math.abs(dy) * 1.8f) {
+                val next = TABS.getOrNull(tabIndex + if (dx < 0) 1 else -1)
+                if (next != null) {
+                    app.spent.ui.Haptics.tap(view)
+                    nav.switchTab(next.route)
+                }
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(c.bg).nestedScroll(scrollHide).then(swipe)) {
         NavHost(
             navController = nav,
             startDestination = Routes.HOME,
@@ -303,7 +337,6 @@ fun MainShell(container: AppContainer) {
                     container,
                     onProfile = { nav.navigate(Routes.PROFILE) },
                     onPreferences = { nav.navigate(Routes.PREFERENCES) },
-                    onContact = { nav.navigate(Routes.CONTACT) },
                     onBackup = { nav.navigate(Routes.BACKUP) },
                     onAbout = { nav.navigate(Routes.ABOUT) },
                     onHowToUse = { nav.navigate(Routes.GET_STARTED) },
@@ -329,8 +362,7 @@ fun MainShell(container: AppContainer) {
             ) { e ->
                 app.spent.ui.screens.LoansScreen(container, { nav.popBackStack() }, initialLoanId = e.arguments?.getString("loan")) { openTx = it }
             }
-            composable(Routes.CONTACT) { app.spent.ui.screens.ContactScreen(container) { nav.popBackStack() } }
-            composable(Routes.PROFILE) { ProfileScreen(container) { nav.popBackStack() } }
+            composable(Routes.PROFILE) { ProfileScreen(container, onBack = { nav.popBackStack() }, onBackup = { nav.navigate(Routes.BACKUP) }) }
             composable(Routes.PREFERENCES) { PreferencesScreen(container) { nav.popBackStack() } }
             composable(Routes.BACKUP) { BackupScreen(container) { nav.popBackStack() } }
             composable(Routes.GET_STARTED) { app.spent.ui.screens.GetStartedScreen(onDone = { nav.popBackStack() }) }
@@ -371,13 +403,16 @@ fun MainShell(container: AppContainer) {
             MenuSheet(onClose = { menuOpen = false }, onPick = { menuOpen = false; nav.navigate(it) })
         }
 
+        // The floating add button exists only on Home and Transactions, as on the website.
         AnimatedVisibility(
-            visible = onTab,
+            visible = route == Routes.HOME || route == Routes.TRANSACTIONS,
             modifier = Modifier.align(Alignment.BottomEnd),
-            enter = scaleIn(Motion.springy(), initialScale = 0.4f) + fadeIn(tween(Motion.FADE_IN_MS)),
-            exit = scaleOut(tween(Motion.FADE_OUT_MS + 60), targetScale = 0.6f) + fadeOut(tween(Motion.FADE_OUT_MS + 60)),
+            enter = scaleIn(Motion.springy(), initialScale = 0.5f) + fadeIn(tween(Motion.FADE_IN_MS)),
+            exit = scaleOut(tween(Motion.FADE_OUT_MS + 60), targetScale = 0.7f) + fadeOut(tween(Motion.FADE_OUT_MS + 60)),
         ) {
-            AddButton(onClick = { app.spent.ui.Haptics.tap(view); addOpen = true }, hideOffset = { minOf(navHide, maxHidePx * 0.56f) })
+            val home = route == Routes.HOME
+            val cap = with(LocalDensity.current) { (if (home) 72.dp else 68.dp).toPx() }
+            AddButton(home = home, onClick = { app.spent.ui.Haptics.tap(view); addOpen = true }, hideOffset = { minOf(navHide, cap) })
         }
 
         openTx?.let { id ->
@@ -424,28 +459,33 @@ fun MainShell(container: AppContainer) {
             BubbleBar(
                 currentRoute = if (onTab) route else lastTabRoute,
                 onSelect = { app.spent.ui.Haptics.tap(view); nav.switchTab(it) },
-                modifier = Modifier.offset { IntOffset(0, navHide.roundToInt()) },
+                modifier = Modifier
+                    .offset { IntOffset(0, navHide.roundToInt()) }
+                    .graphicsLayer { alpha = 1f - navHide / maxHidePx }
+                    .then(if (navHide > 0f) Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } } else Modifier),
             )
         }
     }
 }
 
-/** The round + button that opens "New transaction", floating above the bottom bar. */
+/** The floating add button: 64dp on Home and 56dp elsewhere, a rounded square, 24dp from the right edge. */
 @Composable
-private fun AddButton(onClick: () -> Unit, modifier: Modifier = Modifier, hideOffset: () -> Float = { 0f }) {
+private fun AddButton(home: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, hideOffset: () -> Float = { 0f }) {
     val c = Spent.colors
+    val size = if (home) 64.dp else 56.dp
+    val shape = RoundedCornerShape(20.dp)
     Box(
         modifier
             .navigationBarsPadding()
-            .padding(end = 16.dp, bottom = 92.dp)
+            .padding(end = 24.dp, bottom = if (home) 92.dp else 88.dp)
             .offset { IntOffset(0, hideOffset().roundToInt()) }
-            .size(58.dp)
-            .shadow(12.dp, CircleShape, ambientColor = c.accent.copy(alpha = 0.35f), spotColor = c.accent.copy(alpha = 0.35f))
-            .clip(CircleShape)
+            .size(size)
+            .shadow(10.dp, shape, ambientColor = c.accent.copy(alpha = 0.35f), spotColor = c.accent.copy(alpha = 0.35f))
+            .clip(shape)
             .background(c.accent)
-            .pressable(onClick, scaleTo = 0.92f),
+            .pressable(onClick, scaleTo = 0.95f),
         contentAlignment = Alignment.Center,
-    ) { LucideIcon("plus", size = 26.dp, tint = c.textOnAccent, strokeWidth = 2.6f) }
+    ) { LucideIcon("plus", size = if (home) 26.dp else 24.dp, tint = c.textOnAccent, strokeWidth = 2.5f) }
 }
 
 private fun NavHostController.switchTab(route: String) {
@@ -464,7 +504,7 @@ private fun NavHostController.switchTab(route: String) {
 private fun BubbleBar(currentRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Spent.colors
     val selected = TABS.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
-    BoxWithConstraints(modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp).fillMaxWidth().height(64.dp)) {
+    BoxWithConstraints(modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 448.dp).fillMaxWidth().height(64.dp)) {
         val density = LocalDensity.current
         val inner = maxWidth - 8.dp
         val tabWidth = inner / TABS.size

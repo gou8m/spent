@@ -44,6 +44,7 @@ import app.spent.ui.components.SpentSheet
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -91,7 +92,6 @@ fun SettingsScreen(
     container: AppContainer,
     onProfile: () -> Unit,
     onPreferences: () -> Unit,
-    onContact: () -> Unit,
     onBackup: () -> Unit,
     onAbout: () -> Unit,
     onHowToUse: () -> Unit,
@@ -103,7 +103,6 @@ fun SettingsScreen(
     val user = bootstrapData(container)?.user
     var passwordOpen by remember { mutableStateOf(false) }
     var statementOpen by remember { mutableStateOf(false) }
-    var deleteOpen by remember { mutableStateOf(false) }
     val since = user?.createdAt?.toLocalDate()?.let { java.time.format.DateTimeFormatter.ofPattern("MMM yyyy", java.util.Locale.ENGLISH).format(it) }
 
     Column(
@@ -117,7 +116,10 @@ fun SettingsScreen(
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 UserAvatar(user?.avatar ?: "avatar-1", user?.name.orEmpty(), 64.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(user?.name ?: "", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(user?.name ?: "", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (user?.verified == true) LucideIcon("badge-check", size = 14.dp, tint = c.accent, strokeWidth = 2.25f)
+                    }
                     Text(user?.email ?: "", color = c.textSecondary, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -133,8 +135,6 @@ fun SettingsScreen(
             NavRow("user-round", "Profile", onProfile)
             RowDivider()
             NavRow("sliders-horizontal", "Preferences", onPreferences)
-            RowDivider()
-            NavRow("mail", "Email and phone", onContact)
             RowDivider()
             NavRow("key-round", "Password", { passwordOpen = true })
         }
@@ -155,44 +155,8 @@ fun SettingsScreen(
             RowDivider()
             NavRow("info", "About", onAbout)
         }
-        Box(Modifier.padding(top = 28.dp)) { SecondaryButton("Sign out", { scope.launch { container.signOut() } }, Modifier.fillMaxWidth(), icon = "log-out", destructive = true) }
-        Text(
-            "Delete account", color = c.expense, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 18.dp).align(Alignment.CenterHorizontally).clip(RoundedCornerShape(12.dp)).pressable({ deleteOpen = true }, scaleTo = 0.97f).padding(horizontal = 14.dp, vertical = 8.dp),
-        )
-        Text("Spent. · Version ${BuildConfig.VERSION_NAME}", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
-    }
-    if (deleteOpen) {
-        var typed by remember { mutableStateOf("") }
-        var saving by remember { mutableStateOf(false) }
-        var error by remember { mutableStateOf<String?>(null) }
-        FormSheet(
-            "Delete your account?",
-            onClose = { deleteOpen = false },
-            onSave = {
-                if (typed.isBlank()) return@FormSheet run { error = "Type your email to confirm" }
-                saving = true
-                scope.launch {
-                    val problem = container.repo.act("deleteMyAccountAction", mapOf("confirmEmail" to typed.trim()))
-                    saving = false
-                    if (problem != null) error = problem else {
-                        deleteOpen = false
-                        container.signOut()
-                    }
-                }
-            },
-            saveLabel = "Delete my account",
-            saving = saving,
-            error = error,
-            height = 470,
-        ) {
-            Text("Everything in your account is removed permanently, on this phone and on our servers. This cannot be undone.", color = c.textSecondary, fontSize = 14.sp)
-            Text(
-                "Download a backup first", color = c.accentHover, fontSize = 14.sp, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
-                modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable({ deleteOpen = false; onBackup() }, scaleTo = 0.97f).padding(vertical = 4.dp),
-            )
-            PillField("Type your email to confirm", typed, { typed = it }, placeholder = user?.email.orEmpty())
-        }
+        Box(Modifier.padding(top = 28.dp)) { SecondaryButton("Sign out", { container.signOut() }, Modifier.fillMaxWidth(), icon = "log-out", destructive = true) }
+        Text("Version ${BuildConfig.VERSION_NAME}", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp).align(Alignment.CenterHorizontally))
     }
     if (passwordOpen) PasswordSheet(container, onClose = { passwordOpen = false })
     if (statementOpen) StatementSheet(container, onClose = { statementOpen = false })
@@ -269,50 +233,6 @@ private fun StatementSheet(container: AppContainer, onClose: () -> Unit) {
         if (period != null && problem == null) {
             Text("${fmt.format(period.first)} \u2013 ${fmt.format(period.second)}", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp))
         }
-    }
-}
-
-/** Email and phone, as on the website's "Email and phone" page. */
-@Composable
-fun ContactScreen(container: AppContainer, onBack: () -> Unit) {
-    val c = Spent.colors
-    val scope = rememberCoroutineScope()
-    val context = LocalContext.current
-    val user = bootstrapData(container)?.user
-    var sheet by remember { mutableStateOf<String?>(null) }
-    var cancelling by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        BackHeader("Email and phone", onBack, Modifier.padding(top = 20.dp))
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-            FieldRowCard("Email", user?.email.orEmpty(), { sheet = "email" }, tile = { LucideIcon("mail", size = 24.dp, tint = c.textOnAccent) }) {
-                if (user?.pendingEmail != null) {
-                    Row(Modifier.padding(top = 4.dp)) {
-                        Text("Verification pending for ${user.pendingEmail} — ", color = c.accent, fontSize = 13.sp)
-                        Text(
-                            "cancel",
-                            color = c.accent,
-                            fontSize = 13.sp,
-                            textDecoration = TextDecoration.Underline,
-                            modifier = Modifier.pressable({
-                                if (!cancelling) {
-                                    cancelling = true
-                                    scope.launch {
-                                        val problem = container.repo.act("cancelEmailChangeAction")
-                                        cancelling = false
-                                        toast(context, problem ?: "Email change cancelled")
-                                    }
-                                }
-                            }, scaleTo = 0.95f),
-                        )
-                    }
-                }
-            }
-            FieldRowCard("Phone", user?.phone?.takeIf { it.isNotBlank() } ?: "Not added", { sheet = "phone" }, tile = { LucideIcon("phone", size = 24.dp, tint = c.textOnAccent) }) {}
-        }
-    }
-    when (sheet) {
-        "email" -> EmailDialog(container, onClose = { sheet = null })
-        "phone" -> PhoneDialog(container, user?.phone.orEmpty(), user?.currency ?: container.userCurrency(), onClose = { sheet = null })
     }
 }
 
@@ -407,22 +327,30 @@ private fun PhoneDialog(container: AppContainer, initial: String, currency: Stri
     ) { PillField("Phone number", value, { value = it }, placeholder = if (currency == "INR") "+91 99999 99999" else "+ …", keyboardType = KeyboardType.Phone, error = error) }
 }
 
-/** Profile (web /profile/edit): the picture picker, name and email with an edit button, and the birthday card. */
+/** Profile: the picture, name, email, phone and birthday in one place, and the danger zone with Delete account. */
 @Composable
-fun ProfileScreen(container: AppContainer, onBack: () -> Unit) {
+fun ProfileScreen(container: AppContainer, onBack: () -> Unit, onBackup: () -> Unit = {}) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val user = bootstrapData(container)?.user
     var sheet by remember { mutableStateOf<String?>(null) }
     var pickerOpen by remember { mutableStateOf(false) }
+    var cancelling by remember { mutableStateOf(false) }
+    val dob = user?.dateOfBirth?.toLocalDate()
+    val dobLocked = dob != null && (user?.dobChangeCount ?: 0) >= 1
 
-    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+    Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 160.dp)) {
         BackHeader("Profile", onBack, Modifier.padding(top = 20.dp))
-        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) {
+            // The picture, and who it is
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box {
-                    Box(Modifier.pressable({ pickerOpen = true }, scaleTo = 0.93f)) { UserAvatar(user?.avatar ?: "avatar-1", user?.name.orEmpty(), 52.dp) }
+                    Box(Modifier.pressable({ pickerOpen = true }, scaleTo = 0.93f)) { UserAvatar(user?.avatar ?: "avatar-1", user?.name.orEmpty(), 64.dp) }
+                    Box(
+                        Modifier.align(Alignment.BottomEnd).offset(x = 4.dp, y = 4.dp).size(24.dp).background(c.surface, CircleShape).border(2.dp, c.surface2, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) { LucideIcon("camera", size = 12.dp, tint = c.textSecondary, strokeWidth = 2.25f) }
                     DropdownMenu(expanded = pickerOpen, onDismissRequest = { pickerOpen = false }, containerColor = c.surface) {
                         Column(Modifier.width(256.dp).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text("CHOOSE AN ICON", color = c.textMuted, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
@@ -446,28 +374,154 @@ fun ProfileScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(user?.name.orEmpty(), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (user?.emailVerified != null) LucideIcon("badge-check", size = 14.dp, tint = c.accent, strokeWidth = 2.25f)
-                    }
+                    Text(user?.name.orEmpty(), color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(user?.email.orEmpty(), color = c.textSecondary, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable({ sheet = "name" }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("square-pen", size = 16.dp, tint = c.textSecondary) }
             }
-            val dob = user?.dateOfBirth?.toLocalDate()
-            FieldRowCard(
-                "Birthday",
-                dob?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)) ?: "Not added",
-                if (dob != null && (user?.dobChangeCount ?: 0) >= 1) null else ({ sheet = "birthday" }),
-                tile = { LucideIcon("cake", size = 24.dp, tint = c.textOnAccent) },
-                lockedNote = "Changed once",
-            ) {}
+
+            ProfileHeading("Details")
+            GroupCard {
+                ProfileRow("user-round", "Name", user?.name.orEmpty(), onClick = { sheet = "name" })
+                RowDivider()
+                ProfileRow("mail", "Email", user?.email.orEmpty(), onClick = { sheet = "email" })
+                RowDivider()
+                ProfileRow("phone", "Phone", user?.phone?.takeIf { it.isNotBlank() } ?: "Not added", onClick = { sheet = "phone" })
+                RowDivider()
+                ProfileRow(
+                    "cake", "Birthday",
+                    dob?.format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)) ?: "Not added",
+                    onClick = if (dobLocked) null else ({ sheet = "birthday" }),
+                    note = if (dobLocked) "Changed once" else null,
+                )
+            }
+            if (user?.pendingEmail != null) {
+                Row(Modifier.padding(start = 4.dp, top = 10.dp)) {
+                    Text("Verification pending for ${user.pendingEmail} \u2014 ", color = c.accentHover, fontSize = 13.sp, lineHeight = 18.sp)
+                    Text(
+                        "cancel", color = c.accentHover, fontSize = 13.sp, lineHeight = 18.sp, textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.pressable({
+                            if (!cancelling) {
+                                cancelling = true
+                                scope.launch {
+                                    val problem = container.repo.act("cancelEmailChangeAction")
+                                    cancelling = false
+                                    toast(context, problem ?: "Email change cancelled")
+                                }
+                            }
+                        }, scaleTo = 0.95f),
+                    )
+                }
+            }
+
+            ProfileHeading("Danger zone")
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.expenseSubtle).padding(20.dp)) {
+                Text("Delete account", color = c.expense, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text("Removes your account and everything in it for good. Back up first.", color = c.expense.copy(alpha = 0.85f), fontSize = 13.5.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
+                Box(Modifier.padding(top = 14.dp)) { SecondaryButton("Delete account", { sheet = "delete" }, Modifier.fillMaxWidth(), destructive = true, onCard = true) }
+            }
         }
     }
 
     when (sheet) {
         "name" -> NameDialog(container, user?.name.orEmpty(), onClose = { sheet = null })
+        "email" -> EmailDialog(container, onClose = { sheet = null })
+        "phone" -> PhoneDialog(container, user?.phone.orEmpty(), user?.currency ?: container.userCurrency(), onClose = { sheet = null })
         "birthday" -> BirthdayDialog(container, user, onClose = { sheet = null })
+        "delete" -> DeleteAccountSheet(container, user?.email.orEmpty(), onClose = { sheet = null }, onBackup = { sheet = null; onBackup() })
+    }
+}
+
+@Composable
+private fun ProfileHeading(text: String) {
+    Text(text.uppercase(), color = Spent.colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 10.dp))
+}
+
+/** One detail on the Profile page: icon, label, the value on the right, and a chevron (or a small note when it is locked). */
+@Composable
+private fun ProfileRow(icon: String, label: String, value: String, onClick: (() -> Unit)?, note: String? = null) {
+    val c = Spent.colors
+    Row(
+        Modifier.fillMaxWidth().height(52.dp).then(if (onClick != null) Modifier.pressable(onClick, scaleTo = 0.99f) else Modifier).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        LucideIcon(icon, size = 22.dp, tint = c.accent)
+        Text(label, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End, modifier = Modifier.weight(1f))
+        if (onClick != null) LucideIcon("chevron-right", size = 19.dp, tint = c.textSecondary) else if (note != null) Text(note, color = c.textMuted, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** Delete account: what goes, an offer to back up first, a typed confirmation, and two equal buttons. */
+@Composable
+internal fun DeleteAccountSheet(container: AppContainer, email: String, onClose: () -> Unit, onBackup: () -> Unit) {
+    val c = Spent.colors
+    val scope = rememberCoroutineScope()
+    var typed by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val matches = typed.trim().equals(email, ignoreCase = true) && email.isNotEmpty()
+    SpentSheet(onDismiss = { if (!busy) onClose() }) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(c.expenseSubtle), contentAlignment = Alignment.Center) { LucideIcon("trash-2", size = 32.dp, tint = c.expense) }
+            Text("Delete your account?", color = c.textPrimary, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
+            Text("This removes your account and everything in it, on this phone and on our servers. It cannot be undone.", color = c.textSecondary, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+
+            Column(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 8.dp)) {
+                listOf("Accounts and balances", "Transactions, budgets and goals", "Loans, people and groups", "Your sign-in on every device").forEachIndexed { i, line ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+                    Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.size(22.dp).background(c.expenseSubtle, CircleShape), contentAlignment = Alignment.Center) { LucideIcon("x", size = 12.dp, tint = c.expense, strokeWidth = 3f) }
+                        Text(line, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
+
+            Row(
+                Modifier.padding(top = 12.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.accentSubtle).pressable(onBackup, scaleTo = 0.98f).padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("shield", size = 20.dp, tint = c.accentHover) }
+                Column(Modifier.weight(1f)) {
+                    Text("Download a backup first", color = c.accentHover, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Keep a copy of your data.", color = c.accentHover.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 16.sp)
+                }
+                LucideIcon("chevron-right", size = 18.dp, tint = c.accentHover)
+            }
+
+            Column(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionLabel("Type your email to confirm", Modifier.padding(start = 4.dp))
+                PillField(null, typed, { typed = it; error = null }, placeholder = email, keyboardType = KeyboardType.Email, error = error)
+            }
+
+            Row(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable({ if (!busy) onClose() }, scaleTo = 0.97f), contentAlignment = Alignment.Center) {
+                    Text("Cancel", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+                Box(
+                    Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.expense.copy(alpha = if (matches && !busy) 1f else 0.4f)).pressable({
+                        if (matches && !busy) {
+                            busy = true
+                            scope.launch {
+                                val problem = container.repo.act("deleteMyAccountAction", mapOf("confirmEmail" to typed.trim()))
+                                if (problem != null) {
+                                    busy = false
+                                    error = problem
+                                } else {
+                                    onClose()
+                                    container.signOut()
+                                }
+                            }
+                        }
+                    }, scaleTo = 0.97f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
+                    else Text("Delete my account", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }
 

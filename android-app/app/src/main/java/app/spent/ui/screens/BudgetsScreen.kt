@@ -182,7 +182,7 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
                 if (active.isNotEmpty()) item(key = "hero") {
                     Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(24.dp)) {
                         Text("Left to spend", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text(formatMoney(Math.round(app.spent.ui.theme.animatedAmount(left.toDouble())), currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                        Text(formatMoney(Math.round(app.spent.ui.theme.animatedAmount("budgets.left", left.toDouble())), currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                         HeroBar(used, Modifier.padding(top = 14.dp))
                         Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${formatMoney(totalSpent, currency)} spent of ${formatMoney(totalLimit, currency)}", color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

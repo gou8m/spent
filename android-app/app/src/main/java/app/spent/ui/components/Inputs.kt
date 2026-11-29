@@ -157,6 +157,7 @@ fun DateField(label: String?, value: LocalDate, onChange: (LocalDate) -> Unit, m
     }
     if (open) {
         val state = rememberDatePickerState(initialSelectedDateMillis = value.atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli())
+        app.spent.ui.OverlayMarker()
         DatePickerDialog(
             onDismissRequest = { open = false },
             confirmButton = {

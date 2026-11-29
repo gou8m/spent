@@ -54,7 +54,7 @@ fun FormSheet(
             Column(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (error != null) Text(error, color = c.expense, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 extraActions?.invoke()
-                PrimaryButton(saveLabel, onSave, loading = saving, icon = "check")
+                PrimaryButton(saveLabel, onSave, loading = saving, large = true)
             }
         }
     }

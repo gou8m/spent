@@ -8,6 +8,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.unit.dp
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -100,8 +103,17 @@ private fun Root(container: AppContainer, onUnlock: () -> Unit) {
     var overlay by rememberSaveable { mutableStateOf<String?>(null) }
     // Whoever is already signed in (an update, or a returning person) never sees the first-run slides.
     LaunchedEffect(signedIn) { if (signedIn) container.prefs.setOnboardingSeen() }
+    val blur by androidx.compose.animation.core.animateDpAsState(if (app.spent.ui.Overlays.open.intValue > 0) 6.dp else 0.dp, tween(200), label = "overlayBlur")
     Box(Modifier.fillMaxSize().background(Spent.colors.bg)) {
-        Crossfade(targetState = signedIn, animationSpec = tween(300), label = "session") { isIn ->
+        androidx.compose.animation.AnimatedContent(
+            targetState = signedIn,
+            modifier = Modifier.fillMaxSize().then(if (blur > 0.dp) Modifier.blur(blur) else Modifier),
+            transitionSpec = {
+                (fadeIn(tween(280, delayMillis = 60)) + androidx.compose.animation.scaleIn(tween(320, delayMillis = 60), initialScale = 0.97f)) togetherWith
+                    (fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(200), targetScale = 1.02f))
+            },
+            label = "session",
+        ) { isIn ->
             if (isIn) MainShell(container) else if (!seen) GetStartedScreen(onDone = { container.prefs.setOnboardingSeen() }, signedIn = false) else LoginScreen(container, onOpenGetStarted = { overlay = "get_started" }, onOpenLegal = { overlay = it.name })
         }
         // In-app overlays opened from the login screen: the how-to guide and the legal pages. Never a browser.

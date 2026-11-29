@@ -89,17 +89,25 @@ open class ApiClient(private val baseUrl: String, private val tokens: TokenStore
         return postJson("/api/v1/auth/register", body.toString(), authorized = false)
     }
 
-    open suspend fun logout() {
-        val refresh = tokens!!.refreshToken()
+    /** Signs out on this phone at once (no network): forgets the tokens and returns the refresh token to revoke. */
+    open fun clearLocalSession(): String? {
+        val refresh = tokens?.refreshToken()
         accessToken = null
-        tokens!!.clear()
-        if (refresh != null) {
-            try {
-                postJson("/api/v1/auth/logout", buildJsonObject { put("refreshToken", refresh) }.toString(), authorized = false)
-            } catch (_: ApiException) {
-                // Signing out locally is what matters; the server session expires on its own.
-            }
+        tokens?.clear()
+        return refresh
+    }
+
+    /** Tells the server to end that session. Failing is fine: it expires on its own. */
+    open suspend fun revoke(refresh: String?) {
+        if (refresh == null) return
+        try {
+            postJson("/api/v1/auth/logout", buildJsonObject { put("refreshToken", refresh) }.toString(), authorized = false)
+        } catch (_: ApiException) {
         }
+    }
+
+    open suspend fun logout() {
+        revoke(clearLocalSession())
     }
 
     open suspend fun query(name: String, args: JsonObject = JsonObject(emptyMap())): JsonElement =
