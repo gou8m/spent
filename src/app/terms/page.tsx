@@ -94,14 +94,6 @@ export default function TermsPage() {
         </section>
 
         <section>
-          <h2 className="text-lg font-bold tracking-tight text-text-primary">Tips</h2>
-          <p className="mt-2">
-            Support the developer is a voluntary tip. It does not buy a feature, change your access or create any obligation on either side.
-            Payments are processed by Razorpay under its own terms. If you tipped by mistake, write to us using the contact below and we will look into a refund.
-          </p>
-        </section>
-
-        <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Ending your use</h2>
           <p className="mt-2">
             You can stop using Spent at any time and ask us to delete your account. We may suspend or end access for

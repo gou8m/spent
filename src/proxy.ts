@@ -19,6 +19,7 @@ const ALWAYS_ACCESSIBLE_PATHS = [
   "/privacy",
   "/contact",
   "/how-to-use",
+  "/session-ended",
 ];
 
 export default auth((req) => {

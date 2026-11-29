@@ -1,4 +1,5 @@
 import { cache } from "react";
+import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 
 /**
@@ -11,5 +12,8 @@ import { prisma } from "@/lib/db";
  * user-visible delay, not just a wasted query.
  */
 export const getCurrentUser = cache(async (userId: string) => {
-  return prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  // A session whose account was deleted: end it cleanly instead of failing the page.
+  if (!user) redirect("/session-ended");
+  return user;
 });

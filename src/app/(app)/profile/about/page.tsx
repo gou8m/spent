@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { ChevronRight, FileText, ShieldCheck, Scale, Mail, type LucideIcon } from "lucide-react";
+import { ChevronRight, CircleHelp, FileText, ShieldCheck, Scale, Mail, type LucideIcon } from "lucide-react";
 import { BackHeader } from "@/components/layout/back-header";
 import { APP_VERSION, SUPPORT_EMAIL } from "@/lib/constants";
 
 const ROWS: { href: string; icon: LucideIcon; label: string; caption?: string }[] = [
+  { href: "/how-to-use", icon: CircleHelp, label: "How to use" },
   { href: "/terms", icon: FileText, label: "Terms of service" },
   { href: "/privacy", icon: ShieldCheck, label: "Privacy policy" },
   { href: "/acceptable-use", icon: Scale, label: "Acceptable use" },
@@ -16,9 +17,11 @@ export default function AboutPage() {
       <BackHeader href="/profile" title="About" />
 
       <section className="rounded-[28px] p-6 text-hero-text" style={{ background: "var(--hero-gradient)" }}>
-        <p className="text-[2.75rem] font-extrabold leading-none tracking-[-1.5px] text-hero-text">Spent.</p>
-        <p className="mt-1 text-sm font-bold text-hero-text-secondary">Version {APP_VERSION}</p>
-        <p className="mt-2 text-sm leading-snug">
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-[2.75rem] font-extrabold leading-none tracking-[-1.5px] text-hero-text">Spent.</p>
+          <span className="rounded-full bg-white/20 px-3.5 py-1.5 text-sm font-bold text-hero-text dark:bg-black/10">Version {APP_VERSION}</span>
+        </div>
+        <p className="mt-5 border-t border-white/20 pt-4 text-[0.9375rem] font-semibold leading-snug text-hero-text-secondary dark:border-black/10">
           Accounts, budgets, goals and bills in one calm place.
         </p>
       </section>

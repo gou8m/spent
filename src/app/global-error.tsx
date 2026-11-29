@@ -41,6 +41,21 @@ export default function GlobalError({ reset }: { error: Error & { digest?: strin
           >
             Try again
           </button>
+          <div style={{ marginTop: 10, display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+            {[
+              ["Home", "/"],
+              ["Dashboard", "/dashboard"],
+              ["Sign in", "/session-ended"],
+            ].map(([label, href]) => (
+              <a
+                key={href}
+                href={href}
+                style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 52, borderRadius: 18, background: "#E8EEE9", color: "#14231A", fontSize: 15, fontWeight: 700, textDecoration: "none" }}
+              >
+                {label}
+              </a>
+            ))}
+          </div>
           <a
             href={`mailto:${SUPPORT_EMAIL}`}
             style={{

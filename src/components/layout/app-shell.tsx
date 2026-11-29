@@ -37,7 +37,8 @@ export async function AppShell({
       getGoalReserves(userId),
     ]);
 
-  if (!user) redirect("/login");
+  // A session whose account no longer exists: end it cleanly (redirecting to /login would bounce straight back).
+  if (!user) redirect("/session-ended");
 
   const notifications = await getNotifications(
     userId,

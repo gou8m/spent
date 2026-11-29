@@ -25,6 +25,19 @@ export default function ErrorPage({ error, reset }: { error: Error & { digest?: 
         <button type="button" onClick={reset} className="mt-6.5 flex h-14.5 w-full items-center justify-center gap-2 rounded-[20px] bg-accent text-[1.0625rem] font-bold text-text-on-accent shadow-[0_8px_20px_rgba(27,107,51,0.28)] transition-colors hover:bg-accent-hover">
           Try again
         </button>
+        <div className="mt-2.5 grid grid-cols-3 gap-2.5">
+          {/* Plain links on purpose: after an error, a full page load is the surest way out. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a href="/" className="flex h-13 items-center justify-center rounded-[18px] bg-surface-2 text-[0.9375rem] font-bold text-text-primary transition-colors hover:bg-surface-3">
+            Home
+          </a>
+          <a href="/dashboard" className="flex h-13 items-center justify-center rounded-[18px] bg-surface-2 text-[0.9375rem] font-bold text-text-primary transition-colors hover:bg-surface-3">
+            Dashboard
+          </a>
+          <a href="/session-ended" className="flex h-13 items-center justify-center rounded-[18px] bg-surface-2 text-[0.9375rem] font-bold text-text-primary transition-colors hover:bg-surface-3">
+            Sign in
+          </a>
+        </div>
         <a href={`mailto:${SUPPORT_EMAIL}`} className="mt-2.5 flex h-13 w-full items-center justify-center gap-2 rounded-[18px] bg-surface-2 text-[0.9375rem] font-bold text-text-primary transition-colors hover:bg-surface-3">
           Contact support
         </a>

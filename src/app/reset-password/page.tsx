@@ -1,15 +1,15 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, LinkIcon } from "lucide-react";
 import { resetPasswordSchema, type ResetPasswordInput } from "@/lib/validations/auth";
-import { resetPasswordAction } from "@/actions/auth";
+import { checkPasswordResetTokenAction, resetPasswordAction } from "@/actions/auth";
 import { Label, FieldError } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Button } from "@/components/ui/button";
@@ -33,6 +33,19 @@ function ResetPasswordForm() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [succeeded, setSucceeded] = useState(false);
+  // Looked up when the page opens, so an old or used link says so straight away instead of after the form is filled in.
+  const [link, setLink] = useState<"checking" | "valid" | "expired" | "invalid">("checking");
+  useEffect(() => {
+    let live = true;
+    if (!token) {
+      queueMicrotask(() => live && setLink("invalid"));
+    } else {
+      checkPasswordResetTokenAction(token).then((r) => live && setLink(r.state)).catch(() => live && setLink("valid"));
+    }
+    return () => {
+      live = false;
+    };
+  }, [token]);
   const {
     register,
     control,
@@ -63,6 +76,30 @@ function ResetPasswordForm() {
     setSucceeded(true);
     toast.success("Password updated");
   };
+
+  if (link === "expired" || link === "invalid") {
+    return (
+      <AuthStatus
+        tone="error"
+        icon={<LinkIcon size={44} strokeWidth={2} />}
+        title={link === "expired" ? "This link has expired" : "This link cannot be used"}
+        actions={
+          <>
+            <Button size="lg" className="w-full rounded-[20px] text-[1.0625rem] font-bold" onClick={() => router.push("/forgot-password")}>
+              Get a new link
+            </Button>
+            <Button size="lg" variant="secondary" className="w-full rounded-[20px] text-[1.0625rem] font-bold" onClick={() => router.push("/login")}>
+              Back to sign in
+            </Button>
+          </>
+        }
+      >
+        {link === "expired" ? "Reset links work for 1 hour." : "It may have been used already, or a newer link was sent."}
+      </AuthStatus>
+    );
+  }
+
+  if (link === "checking") return <AuthShell backHref="/login" title="New password">{null}</AuthShell>;
 
   if (succeeded) {
     return (

@@ -199,3 +199,12 @@ export async function resetPasswordAction(token: string, input: { password: stri
 
   return {};
 }
+
+/** Whether a password reset link can still be used, checked when its page opens (so an old link says so at once, not after typing). */
+export async function checkPasswordResetTokenAction(token: string): Promise<{ state: "valid" | "expired" | "invalid" }> {
+  if (typeof token !== "string" || !token) return { state: "invalid" };
+  const record = await prisma.passwordResetToken.findUnique({ where: { token } });
+  if (!record) return { state: "invalid" };
+  if (record.expiresAt < new Date()) return { state: "expired" };
+  return { state: "valid" };
+}
