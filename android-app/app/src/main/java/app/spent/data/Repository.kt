@@ -71,6 +71,8 @@ class Repository(
 
     suspend fun transactionsPage(args: JsonObject): TransactionPage = q("transactions", TransactionPage.serializer(), args)
 
+    suspend fun calendarMonth(month: String): CalendarMonth = q("calendarMonth", CalendarMonth.serializer(), buildJsonObject { put("month", month) })
+
     suspend fun transaction(id: String): Transaction? =
         runCatching { q("transaction", Transaction.serializer(), buildJsonObject { put("id", id) }) }.getOrNull()
 

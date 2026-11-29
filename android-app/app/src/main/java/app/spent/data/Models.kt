@@ -410,4 +410,27 @@ data class Reports(
 )
 
 @Serializable
+data class CalendarItem(
+    val id: String,
+    val kind: String,
+    val date: String,
+    val title: String,
+    val amount: Long? = null,
+    val currency: String? = null,
+    val direction: String? = null,
+    val overdue: Boolean = false,
+    val holidayKind: String? = null,
+    val approx: Boolean = false,
+    val projected: Boolean = false,
+)
+
+@Serializable
+data class CalendarMonth(
+    val month: String = "",
+    val currency: String = "INR",
+    val transactions: List<Transaction> = emptyList(),
+    val items: List<CalendarItem> = emptyList(),
+)
+
+@Serializable
 data class ActionResult(val error: String? = null, val id: String? = null, val archived: Boolean = false)

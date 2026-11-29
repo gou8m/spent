@@ -58,7 +58,18 @@ import androidx.navigation.compose.rememberNavController
 import app.spent.AppContainer
 import app.spent.ui.components.LucideIcon
 import app.spent.ui.components.pressable
+import app.spent.ui.screens.AboutScreen
 import app.spent.ui.screens.AccountsScreen
+import app.spent.ui.screens.BackupScreen
+import app.spent.ui.screens.BudgetsScreen
+import app.spent.ui.screens.CalendarScreen
+import app.spent.ui.screens.GoalsScreen
+import app.spent.ui.screens.MenuSheet
+import app.spent.ui.screens.NotificationsScreen
+import app.spent.ui.screens.PreferencesScreen
+import app.spent.ui.screens.ProfileScreen
+import app.spent.ui.screens.RecurringScreen
+import app.spent.ui.screens.ReportsScreen
 import app.spent.ui.screens.HomeScreen
 import app.spent.ui.screens.SettingsScreen
 import app.spent.ui.screens.TransactionsScreen
@@ -70,6 +81,16 @@ object Routes {
     const val TRANSACTIONS = "transactions"
     const val ACCOUNTS = "accounts"
     const val SETTINGS = "settings"
+    const val BUDGETS = "budgets"
+    const val GOALS = "goals"
+    const val RECURRING = "recurring"
+    const val CALENDAR = "calendar"
+    const val REPORTS = "reports"
+    const val NOTIFICATIONS = "notifications"
+    const val PROFILE = "profile"
+    const val PREFERENCES = "preferences"
+    const val BACKUP = "backup"
+    const val ABOUT = "about"
 }
 
 private data class Tab(val route: String, val label: String, val icon: String)
@@ -98,6 +119,7 @@ fun MainShell(container: AppContainer) {
     var addOpen by remember { mutableStateOf(false) }
     var editTx by remember { mutableStateOf<app.spent.data.Transaction?>(null) }
     var duplicateOf by remember { mutableStateOf<app.spent.data.Transaction?>(null) }
+    var menuOpen by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { container.repo.bootstrap.start() }
     val boot by container.repo.bootstrap.state.collectAsStateWithLifecycle()
@@ -116,17 +138,39 @@ fun MainShell(container: AppContainer) {
                     container,
                     onOpenTransaction = { openTx = it },
                     onOpenAccounts = { nav.switchTab(Routes.ACCOUNTS) },
-                    onOpenBudgets = {},
-                    onOpenGoals = {},
+                    onOpenBudgets = { nav.navigate(Routes.BUDGETS) },
+                    onOpenGoals = { nav.navigate(Routes.GOALS) },
                     onOpenTransactions = { nav.switchTab(Routes.TRANSACTIONS) },
-                    onOpenMenu = {},
-                    onOpenNotifications = {},
+                    onOpenMenu = { menuOpen = true },
+                    onOpenNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
                     notificationCount = boot.data?.notifications?.count { !it.read } ?: 0,
                 )
             }
             composable(Routes.TRANSACTIONS) { TransactionsScreen(container, txRefresh) { openTx = it } }
             composable(Routes.ACCOUNTS) { AccountsScreen(container) { openTx = it } }
-            composable(Routes.SETTINGS) { SettingsScreen(container) }
+            composable(Routes.SETTINGS) {
+                SettingsScreen(
+                    container,
+                    onProfile = { nav.navigate(Routes.PROFILE) },
+                    onPreferences = { nav.navigate(Routes.PREFERENCES) },
+                    onBackup = { nav.navigate(Routes.BACKUP) },
+                    onAbout = { nav.navigate(Routes.ABOUT) },
+                )
+            }
+            composable(Routes.BUDGETS) { BudgetsScreen(container) { nav.popBackStack() } }
+            composable(Routes.GOALS) { GoalsScreen(container) { nav.popBackStack() } }
+            composable(Routes.RECURRING) { RecurringScreen(container) { nav.popBackStack() } }
+            composable(Routes.CALENDAR) { CalendarScreen(container, { nav.popBackStack() }) { openTx = it } }
+            composable(Routes.REPORTS) { ReportsScreen(container) { nav.popBackStack() } }
+            composable(Routes.NOTIFICATIONS) { NotificationsScreen(container) { nav.popBackStack() } }
+            composable(Routes.PROFILE) { ProfileScreen(container) { nav.popBackStack() } }
+            composable(Routes.PREFERENCES) { PreferencesScreen(container) { nav.popBackStack() } }
+            composable(Routes.BACKUP) { BackupScreen(container) { nav.popBackStack() } }
+            composable(Routes.ABOUT) { AboutScreen { nav.popBackStack() } }
+        }
+
+        if (menuOpen) {
+            MenuSheet(onClose = { menuOpen = false }, onPick = { menuOpen = false; nav.navigate(it) })
         }
 
         if (onTab) {
