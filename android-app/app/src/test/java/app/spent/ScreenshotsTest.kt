@@ -148,6 +148,8 @@ class ScreenshotsTest {
     @Test fun sPassword() = stack("s-password") { app.spent.ui.screens.PasswordSheet(it, {}) }
     @Test fun sMenu() = stack("s-menu") { app.spent.ui.screens.MenuSheet({}, {}) }
 
+    @Test fun sChat() = stack("s-chat") { app.spent.ui.screens.PartyChatScreen(it, "ramesh", onBack = {}, onOpenTransaction = {}, onOpenLoans = {}, onAddForParty = { _, _ -> }, refreshKey = 0) }
+    @Test fun sCategoryDetail() = stack("s-category-detail") { val cats = sampleOf("categories", app.spent.data.CategoriesResponse.serializer()).categories; app.spent.ui.screens.CategoryDetailSheet(it, cats.first { c -> c.name == "Groceries" }, cats, "INR", {}, {}, {}, {}, null) }
     @Test fun budgets() = stack("budgets") { BudgetsScreen(it) {} }
     @Test fun goals() = stack("goals") { GoalsScreen(it) {} }
     @Test fun recurring() = stack("recurring") { RecurringScreen(it) {} }
