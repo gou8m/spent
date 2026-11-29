@@ -57,9 +57,25 @@ model User {
   loans                   Loan[]
   parties                 Party[]
   splitGroups             SplitGroup[]
+  apiSessions             ApiSession[]
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
   emailChangeTokens       EmailChangeToken[]
+}
+
+// A signed-in mobile app install. The app holds a long-lived refresh token (only its hash is stored
+// here) and trades it for short-lived access tokens; signing out or deleting the row ends the session.
+model ApiSession {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash  String   @unique
+  deviceName String?
+  createdAt  DateTime @default(now())
+  lastUsedAt DateTime @default(now())
+  expiresAt  DateTime
+
+  @@index([userId])
 }
 
 model EmailVerificationToken {
