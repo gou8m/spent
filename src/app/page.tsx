@@ -27,7 +27,7 @@ export default async function RootPage() {
           Spent tracks accounts, budgets, goals and bills in one calm place. Private by default.
         </p>
 
-        <Link href="/register" className="mt-5.5 flex h-14.5 w-full items-center justify-center gap-2 rounded-[20px] bg-accent text-[1.0625rem] font-bold text-text-on-accent shadow-[0_8px_20px_rgba(27,107,51,0.28)] transition-colors hover:bg-accent-hover">
+        <Link href="/get-started" className="mt-5.5 flex h-14.5 w-full items-center justify-center gap-2 rounded-[20px] bg-accent text-[1.0625rem] font-bold text-text-on-accent shadow-[0_8px_20px_rgba(27,107,51,0.28)] transition-colors hover:bg-accent-hover">
           Get started free
         </Link>
         <Link href="/login" className="mt-2.5 flex h-13 w-full items-center justify-center gap-2 rounded-[18px] bg-surface-2 text-[0.9375rem] font-bold text-text-primary transition-colors hover:bg-surface-3">
@@ -55,7 +55,7 @@ export default async function RootPage() {
         </div>
 
         <p className="mt-3 text-center text-xs text-text-secondary">
-          <Link href="/how-to-use" className="hover:underline">How to use</Link> · <Link href="/terms" className="hover:underline">Terms</Link> · <Link href="/privacy" className="hover:underline">Privacy</Link> ·{" "}
+          <Link href="/terms" className="hover:underline">Terms</Link> · <Link href="/privacy" className="hover:underline">Privacy</Link> ·{" "}
           <Link href="/contact" className="hover:underline">Contact</Link>
         </p>
       </div>

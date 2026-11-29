@@ -13,6 +13,10 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/export/statement": ["./src/app/_font/**/*"],
   },
+  // The old How to use page is now the Get started walk-through.
+  async redirects() {
+    return [{ source: "/how-to-use", destination: "/get-started", permanent: true }];
+  },
   async headers() {
     return [
       {

@@ -1,7 +1,6 @@
 import Link from "next/link";
 
 const LINKS = [
-  { href: "/how-to-use", label: "How to use" },
   { href: "/terms", label: "Terms" },
   { href: "/privacy", label: "Privacy Policy" },
   { href: "/acceptable-use", label: "Acceptable Use" },

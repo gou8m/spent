@@ -12,7 +12,6 @@ import { HomeMenu } from "@/components/layout/home-menu";
 import { StatementRow } from "@/components/profile/statement-row";
 import { ChangePasswordDialog } from "@/components/profile/change-password-dialog";
 import { ShareAppRow } from "@/components/profile/app-share-rows";
-import { GuideRow } from "@/components/guide/app-guide";
 import { APP_VERSION } from "@/lib/constants";
 import { isUserVerified } from "@/lib/verified";
 
@@ -75,9 +74,8 @@ export default async function ProfilePage() {
 
       <h2 className={heading}>Help and support</h2>
       <Card className="divide-y divide-divider p-0">
-        <GuideRow />
         <ShareAppRow />
-        <Row href="/how-to-use" icon={<CircleHelp size={22} strokeWidth={2} />} label="How to use" />
+        <Row href="/get-started" icon={<CircleHelp size={22} strokeWidth={2} />} label="How to use" />
         <Row href="/profile/about" icon={<Info size={22} strokeWidth={2} />} label="About" />
       </Card>
 

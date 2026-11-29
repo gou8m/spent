@@ -100,6 +100,12 @@ export default function LoginPage() {
           Create an account
         </Link>
       </p>
+      <p className="mt-2 text-center text-[0.9375rem] text-text-secondary">
+        Not sure how it works?{" "}
+        <Link href="/get-started" className="font-bold text-accent hover:underline">
+          See how Spent works
+        </Link>
+      </p>
     </AuthShell>
   );
 }

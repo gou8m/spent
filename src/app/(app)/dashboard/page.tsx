@@ -11,7 +11,6 @@ import Link from "next/link";
 import { Cake, ChevronRight } from "lucide-react";
 import { getDueConfirmations } from "@/lib/data/recurring";
 import { ConfirmDueSheet } from "@/components/recurring/confirm-due-sheet";
-import { GuideAutoOpen } from "@/components/guide/app-guide";
 import { GetStartedChecklist } from "@/components/dashboard/get-started-checklist";
 import { RecentTransactions } from "@/components/dashboard/recent-transactions";
 import { UpcomingCard } from "@/components/dashboard/upcoming-card";
@@ -45,7 +44,6 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <GuideAutoOpen createdAt={user.createdAt.toISOString()} />
       <ConfirmDueSheet items={dueConfirmations} />
       <div className="flex items-center justify-between md:min-h-14">
         {/* Mobile: the wordmark, since there's no sidebar to show it. Desktop: a

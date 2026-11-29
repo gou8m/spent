@@ -161,6 +161,13 @@ export default function RegisterPage() {
       <GoogleButton />
 
       <LegalNotice className="mt-4" />
+
+      <p className="mt-4 text-center text-[0.9375rem] text-text-secondary">
+        New here?{" "}
+        <Link href="/get-started" className="font-bold text-accent hover:underline">
+          See how Spent works
+        </Link>
+      </p>
     </AuthShell>
   );
 }
