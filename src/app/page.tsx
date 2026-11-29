@@ -55,7 +55,7 @@ export default async function RootPage() {
         </div>
 
         <p className="mt-3 text-center text-xs text-text-secondary">
-          <Link href="/terms" className="hover:underline">Terms</Link> · <Link href="/privacy" className="hover:underline">Privacy</Link> ·{" "}
+          <Link href="/how-to-use" className="hover:underline">How to use</Link> · <Link href="/terms" className="hover:underline">Terms</Link> · <Link href="/privacy" className="hover:underline">Privacy</Link> ·{" "}
           <Link href="/contact" className="hover:underline">Contact</Link>
         </p>
       </div>

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { format } from "date-fns";
-import { ChevronRight, Info, LogOut, Mail, Shield, SlidersHorizontal, UserRound } from "lucide-react";
+import { ChevronRight, CircleHelp, Info, LogOut, Mail, Shield, SlidersHorizontal, UserRound } from "lucide-react";
 import { requireUser } from "@/lib/auth-helpers";
 import { getCurrentUser } from "@/lib/data/user";
 import { signOutAction } from "@/actions/session";
@@ -79,6 +79,7 @@ export default async function ProfilePage() {
         <GuideRow />
         <ShareAppRow />
         <SupportRow currency={user.currency} name={user.name} email={user.email} />
+        <Row href="/how-to-use" icon={<CircleHelp size={22} strokeWidth={2} />} label="How to use" />
         <Row href="/profile/about" icon={<Info size={22} strokeWidth={2} />} label="About" />
       </Card>
 
