@@ -1,5 +1,17 @@
 # Spent — Roadmap
 
+## Native Android app (branch `native`, 2026-11-29): core built, awaiting a phone test
+
+Source: `android-app/` (Kotlin, Compose, minSdk 31), brief in `android-app/DESIGN.md`. API it uses: `src/app/api/v1/` + `src/lib/api/` (token login with rate limit, whitelisted queries and the website's own server actions; tables `ApiSession` and `ApiRequest` are in the live database). Branch `native` is based on the current website and is NOT pushed or deployed (the API must be deployed before any phone can use the app).
+
+**Built (compiles; `./gradlew testDebugUnitTest` passes against real server answers saved in `app/src/test/resources/samples`):** sign in, sign up (name, email, password, date of birth, phone, currency), forgot password; Home, Transactions (search, type filter, load more); add, edit, duplicate, delete a transaction (income, expense, transfer incl. cross-currency); Accounts (add, edit, archive, delete, activity, credit cards with limit and used); Budgets, Goals (add money), Recurring (incl. confirm amount), Calendar, Reports, Categories, Notifications, Settings (profile, birthday, phone, email, password, preferences with currency, theme System/Light/Dark and five alerts, backup and restore, about); AMOLED black theme; offline add (kept on the phone with a retry key, sent when a connection returns).
+Server-side check: a script called every write the app makes with the app's own payload shapes; all passed, including a retried key adding only one transaction.
+
+**Not built yet:** loans (incl. outside Spent), People, Groups; push notifications; app shortcuts and widgets; biometric lock; haptics; first-run welcome slides inside the app; offline edit and delete (only add works offline); PDF statements; minify (the release build has it off).
+
+**Never run on a screen:** the emulator froze on this PC (7.7 GB memory, "System UI isn't responding"), so only the sign-in screen has been seen rendered. Every other screen is compile-checked only. Phone test file: `C:/Users/gouth/spent-apk/spent-native-4.0.0-test.apk` (versionCode 100, signed with the release key, so it updates the TWA app).
+Build: `android-app/build.ps1` or `./gradlew assembleRelease` (needs `android-app/keystore.properties`, not committed).
+
 ## Mint redesign (branch `redesign/mint`, runbook: design-reference/START_HERE.md)
 
 Status as of 2026-11-16. Not merged to main; `tsc`, `eslint` and `npm run build` pass. Released in the changelog as 3.14.0.
