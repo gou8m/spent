@@ -4,9 +4,9 @@ import { json, readJson } from "@/lib/api/route";
 
 export const dynamic = "force-dynamic";
 
-/** POST /api/v1/auth/logout { refreshToken } -> ends that device's session. */
+/** POST /api/v1/auth/logout { refreshToken, pushToken? } -> ends that device's session and its notifications. */
 export async function POST(req: NextRequest) {
-  const { refreshToken } = await readJson<{ refreshToken?: string }>(req);
-  if (refreshToken) await revokeSession(refreshToken);
+  const { refreshToken, pushToken } = await readJson<{ refreshToken?: string; pushToken?: string }>(req);
+  if (refreshToken) await revokeSession(refreshToken, pushToken);
   return json({ ok: true });
 }

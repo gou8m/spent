@@ -69,6 +69,11 @@ export async function refreshSession(refreshToken: string): Promise<string | nul
   return session.userId;
 }
 
-export async function revokeSession(refreshToken: string): Promise<void> {
+export async function revokeSession(refreshToken: string, pushToken?: string): Promise<void> {
+  if (pushToken) {
+    // Only the owner of the session being ended can stop that phone's notifications.
+    const session = await prisma.apiSession.findUnique({ where: { tokenHash: hash(refreshToken) }, select: { userId: true } });
+    if (session) await prisma.pushDevice.deleteMany({ where: { token: pushToken, userId: session.userId } }).catch(() => {});
+  }
   await prisma.apiSession.deleteMany({ where: { tokenHash: hash(refreshToken) } });
 }

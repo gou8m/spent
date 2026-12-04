@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { pushSoon } from "@/lib/push";
 import { requireUserId } from "@/lib/auth-helpers";
 import { goalSchema, contributeSchema, type GoalInput, type ContributeInput } from "@/lib/validations/goal";
 import { toMinorUnits, formatMoney, MAX_MINOR_UNITS } from "@/lib/money";
@@ -155,6 +156,7 @@ export async function contributeToGoalAction(id: string, input: ContributeInput)
   revalidatePath("/goals");
   revalidatePath("/dashboard");
   revalidatePath("/accounts");
+  pushSoon(userId);
   return {};
 }
 

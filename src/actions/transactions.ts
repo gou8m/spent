@@ -4,6 +4,7 @@ import { goalCredit, goalAdjustment, goalDeltas } from "@/lib/goal-sync";
 import { suggestCategoryName } from "@/lib/category-keywords";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
+import { pushSoon } from "@/lib/push";
 import { requireUserId } from "@/lib/auth-helpers";
 import { transactionSchema, type TransactionInput } from "@/lib/validations/transaction";
 import { toMinorUnits, formatMoney } from "@/lib/money";
@@ -312,6 +313,7 @@ export async function createTransactionAction(input: TransactionInput): Promise<
 
   revalidateAfterTransactionChange();
   revalidatePath("/goals");
+  pushSoon(userId);
   return { id: created.id };
 }
 
@@ -414,6 +416,7 @@ export async function updateTransactionAction(id: string, input: TransactionInpu
 
   revalidateAfterTransactionChange();
   revalidatePath("/goals");
+  pushSoon(userId);
   return {};
 }
 

@@ -59,6 +59,8 @@ model User {
   splitGroups             SplitGroup[]
   apiSessions             ApiSession[]
   apiRequests             ApiRequest[]
+  pushDevices             PushDevice[]
+  pushSent                PushSent[]
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
   emailChangeTokens       EmailChangeToken[]
@@ -90,6 +92,27 @@ model ApiRequest {
 
   @@id([userId, key])
   @@index([createdAt])
+}
+
+// A phone that wants push notifications (its Firebase token). Removed on sign-out or when Firebase says it is gone.
+model PushDevice {
+  token     String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// An alert already pushed, so it goes out once for as long as it stays true.
+model PushSent {
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alertId String
+  sentAt  DateTime @default(now())
+
+  @@id([userId, alertId])
 }
 
 model EmailVerificationToken {
