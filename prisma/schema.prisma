@@ -556,3 +556,19 @@ model AppSetting {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+// Every email we hand to the mail service, and what happened to it (sent, delivered, bounced, complained, failed).
+// Never holds the message itself: only the kind, the address and the outcome.
+model EmailLog {
+  id        String   @id @default(cuid())
+  kind      String
+  toEmail   String
+  resendId  String?  @unique
+  status    String   @default("sent")
+  detail    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([toEmail])
+}

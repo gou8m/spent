@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { escapeHtml, renderEmailLayout } from "@/lib/email-layout";
 import { newLookEmail } from "@/lib/email-newlook";
+import { addressIsSuppressed, logEmail } from "@/lib/email-log";
 
 /**
  * RESEND_API_KEY must be set for real delivery. Each transactional email uses
@@ -22,13 +23,21 @@ async function send(params: { from: string; to: string; subject: string; html: s
     return;
   }
 
-  const { error } = await resend.emails.send({ ...params, replyTo: REPLY_TO });
+  // An address that bounced or reported us as spam is not mailed again.
+  if (await addressIsSuppressed(params.to)) {
+    console.warn(`[email] skipped ${fallbackLinkDescription}: ${params.to} bounced or complained before`);
+    return;
+  }
+
+  const { data, error } = await resend.emails.send({ ...params, replyTo: REPLY_TO });
   if (error) {
     // Same fallback as the "no API key" branch above — keeps local testing usable even when
     // Resend rejects the send (e.g. sandbox mode, or an unverified domain — see TODO.md).
     console.warn(`[email] send failed (${error.message}) — ${fallbackLinkDescription} for ${params.to}: ${url}`);
+    await logEmail(fallbackLinkDescription, params.to, null, "failed", error.message);
     throw new Error(`Resend rejected the ${fallbackLinkDescription}: ${error.message}`);
   }
+  await logEmail(fallbackLinkDescription, params.to, data?.id ?? null);
 }
 
 export async function sendVerificationEmail(to: string, name: string, verifyUrl: string) {
