@@ -19,5 +19,5 @@ export default function proxy(req: NextRequest) {
 export const config = {
   // Static and app-identity files stay as they are: the icons, manifest, service worker, the site's own files and the
   // app-links file; the API answers for itself.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon|icons|apple-icon|manifest.webmanifest|sw.js|offline.html|site|site.html|\.well-known|downloads).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon|icons|apple-icon|manifest.webmanifest|sw.js|offline.html|site|site.html|email|\.well-known|downloads).*)"],
 };
