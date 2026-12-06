@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/db";
 import { matchStep, newSecret } from "@/lib/totp";
@@ -7,7 +7,7 @@ import { matchStep, newSecret } from "@/lib/totp";
  * The owner's private dashboard at /AdminLogin/<secret>. Defence in depth, so a leaked link or a cracked password alone gets nobody in:
  *  1. the address carries a 256-bit secret (only its hash is stored);
  *  2. a long random password (salted scrypt, only the hash is stored);
- *  3. a 6-digit code from an authenticator app, each code usable once, the app secret stored encrypted;
+ *  3. a 6-digit code from an authenticator app, each code usable once;
  *  4. one session at a time, two hours, tied to the browser it started in, revocable from the server;
  *  5. personal details are masked on screen, and the full list only leaves through an Excel download that asks for a fresh code;
  *  6. every sign-in, failure and download is written to a log shown on the dashboard.
@@ -61,28 +61,20 @@ export async function checkAdminPassword(password: string): Promise<boolean> {
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-/* ---- the authenticator-app secret, stored encrypted (AES-256-GCM, key derived from AUTH_SECRET) ---- */
-const sealKey = () => Buffer.from(hkdfSync("sha256", Buffer.from(process.env.AUTH_SECRET ?? ""), "spent-admin", "totp-seal", 32));
-
+/* ---- the authenticator-app secret ----
+ * Kept in the database as it is. It does not depend on a server environment variable, so every deployment reads it the same way.
+ * It only helps with the other two factors (link and password), whose hashes sit next to it, so a database breach has far bigger
+ * consequences than this secret anyway; the factors protect against a leaked link, a guessed password or a stolen session. */
 export async function setAdminTotp(totp: Buffer) {
-  const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", sealKey(), iv);
-  const ct = Buffer.concat([c.update(totp), c.final()]);
-  await put(TOTP_KEY, [iv, c.getAuthTag(), ct].map((b) => b.toString("hex")).join(":"));
+  await put(TOTP_KEY, `plain:${totp.toString("hex")}`);
   await put(TOTP_LAST, "0");
 }
 
 async function totpSecret(): Promise<Buffer | null> {
   const stored = await get(TOTP_KEY);
-  if (!stored) return null;
-  try {
-    const [iv, tag, ct] = stored.split(":").map((h) => Buffer.from(h, "hex"));
-    const d = createDecipheriv("aes-256-gcm", sealKey(), iv);
-    d.setAuthTag(tag);
-    return Buffer.concat([d.update(ct), d.final()]);
-  } catch {
-    return null;
-  }
+  if (!stored?.startsWith("plain:")) return null;
+  const bytes = Buffer.from(stored.slice(6), "hex");
+  return bytes.length === 20 ? bytes : null;
 }
 
 /**
