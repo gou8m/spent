@@ -45,8 +45,15 @@ const authProxy = auth((req) => {
  */
 const OPEN_PATHS = ["/api", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/forgot-password", "/reset-password", "/downloads", "/construction.html"];
 
+const MAINTENANCE_MESSAGE = "Spent is getting a fresh new look. We will be back very soon.";
+
 export default function proxy(req: NextRequest, event: NextFetchEvent) {
   const { pathname } = req.nextUrl;
+  // The installed app talks only to /api/v1. It treats a 503 as a plain error (it signs out only on a 401), so it shows this
+  // message and keeps the person signed in and their saved copy on the phone.
+  if (pathname.startsWith("/api/v1")) {
+    return NextResponse.json({ error: MAINTENANCE_MESSAGE, code: "maintenance" }, { status: 503, headers: { "Retry-After": "3600", "Cache-Control": "no-store" } });
+  }
   if (pathname === "/construction.html") return NextResponse.next();
   if (!OPEN_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
     return NextResponse.rewrite(new URL("/construction.html", req.url));
@@ -57,5 +64,5 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
 export const config = {
   // Static/app-identity files stay public: the favicon, app icons, manifest and service worker
   // must load for signed-out visitors too (the login page, the install flow, the offline page).
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon|icons|apple-icon|manifest.webmanifest|sw.js|offline.html|\\.well-known|downloads).*)"],
+  matcher: ["/((?!api(?!/v1)|_next/static|_next/image|favicon.ico|icon|icons|apple-icon|manifest.webmanifest|sw.js|offline.html|\\.well-known|downloads).*)"],
 };
