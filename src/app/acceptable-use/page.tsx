@@ -3,7 +3,7 @@ import { BackHeader } from "@/components/layout/back-header";
 import { LegalPageFooter } from "@/components/legal-page-footer";
 import { SUPPORT_EMAIL } from "@/lib/constants";
 
-const LAST_UPDATED = "November 29, 2026";
+const LAST_UPDATED = "December 6, 2026";
 
 export default function AcceptableUsePage() {
   return (
@@ -12,7 +12,7 @@ export default function AcceptableUsePage() {
       <p className="mt-3.5 text-[0.8125rem] text-text-secondary">Last updated {LAST_UPDATED}</p>
 
       <div className="mt-4.5 space-y-5 text-sm leading-relaxed text-text-primary">
-        <p>Keep it simple: use Spent, on the website or in the Android app, to track your own finances, and don&apos;t use it to harm the service or anyone else. Specifically, don&apos;t:</p>
+        <p>Keep it simple: use Spent in the Android app, to track your own finances, and don&apos;t use it to harm the service or anyone else. Specifically, don&apos;t:</p>
 
         <ul className="list-disc space-y-2 pl-5">
           <li>Use Spent for anything unlawful, or to store or process data you don&apos;t have the right to.</li>

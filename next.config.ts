@@ -12,6 +12,7 @@ const nextConfig: NextConfig = {
   // files are shipped with the serverless function.
   outputFileTracingIncludes: {
     "/api/export/statement": ["./src/app/_font/**/*"],
+    "/api/v1/statement": ["./src/app/_font/**/*"],
   },
   // The old How to use page is now the Get started walk-through.
   async redirects() {

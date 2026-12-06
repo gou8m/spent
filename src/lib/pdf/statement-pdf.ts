@@ -5,8 +5,8 @@ import { format } from "date-fns";
 import { formatMoney } from "@/lib/money";
 import { STATEMENT_ROW_LIMIT, type StatementData } from "@/lib/statement";
 
-/** Mint design tokens, as plain hex (a PDF has no CSS variables). */
-const C = {
+/** Mint design tokens, as plain hex (a PDF has no CSS variables). The website's download uses these. */
+const MINT = {
   bg: "#F4FAF2",
   surface2: "#E8EEE9",
   border: "#E1EAE2",
@@ -20,7 +20,37 @@ const C = {
   sky: "#C4E4FF",
   skyText: "#123049",
   series: ["#1B6B33", "#5CC77A", "#1B4F7A", "#7FB8EA", "#B9C8BC", "#6B4FB3", "#B3641F"],
+  income: "#1B6B33",
+  bandBrand: "#1B6B33",
+  bandSoft: "#14502A",
+  bandStrong: "#14231A",
+  tableHead: "#1B6B33",
 };
+
+/** Porcelain, the Android app's look (docs/design/porcelain/tokens.json). */
+const PORCELAIN: typeof MINT = {
+  bg: "#F4F5F8",
+  surface2: "#ECEEF3",
+  border: "#E1E4EC",
+  text: "#101320",
+  muted: "#5E6376",
+  accent: "#2654F0",
+  accentDark: "#1A3FD6",
+  heroFrom: "#0F1220",
+  heroTo: "#1B2A63",
+  expense: "#BE2C35",
+  sky: "#E3EAFD",
+  skyText: "#1D4FD0",
+  series: ["#2654F0", "#08754A", "#96520A", "#6B35C9", "#C3C8D6", "#0B6A8A", "#AD2468"],
+  income: "#08754A",
+  bandBrand: "#FFFFFF",
+  bandSoft: "#BCC1D6",
+  bandStrong: "#FFFFFF",
+  tableHead: "#0F1220",
+};
+
+export type StatementStyle = "mint" | "porcelain";
+const STYLES = { mint: { colors: MINT, font: "plus-jakarta-sans" }, porcelain: { colors: PORCELAIN, font: "inter" } };
 
 const PAGE = { width: 595.28, height: 841.89, margin: 40 };
 const CONTENT_W = PAGE.width - PAGE.margin * 2;
@@ -30,10 +60,11 @@ const BOTTOM = PAGE.height - FOOTER_RESERVE;
 const FONT_DIR = join(process.cwd(), "src/app/_font");
 const FONTS = { regular: 400, semibold: 600, bold: 700, extra: 800 } as const;
 
-/** Builds the statement PDF (A4, Plus Jakarta Sans) and resolves with its bytes. */
-export async function renderStatementPdf(data: StatementData): Promise<Buffer> {
+/** Builds the statement PDF (A4) and resolves with its bytes. */
+export async function renderStatementPdf(data: StatementData, style: StatementStyle = "mint"): Promise<Buffer> {
+  const { colors: C, font } = STYLES[style];
   const fontFiles = await Promise.all(
-    Object.entries(FONTS).map(async ([name, weight]) => [name, await readFile(join(FONT_DIR, `plus-jakarta-sans-${weight}.ttf`))] as const),
+    Object.entries(FONTS).map(async ([name, weight]) => [name, await readFile(join(FONT_DIR, `${font}-${weight}.ttf`))] as const),
   );
 
   const doc = new PDFDocument({
@@ -66,13 +97,13 @@ export async function renderStatementPdf(data: StatementData): Promise<Buffer> {
   gradient.stop(0, C.heroFrom).stop(1, C.heroTo);
   doc.roundedRect(PAGE.margin, bandY, CONTENT_W, bandH, 20).fill(gradient);
 
-  doc.font("extra").fontSize(34).fillColor(C.accent).text("Spent.", PAGE.margin + 26, bandY + 24, { characterSpacing: -1.2, lineBreak: false });
-  doc.font("semibold").fontSize(10).fillColor(C.accentDark).text("Personal finance statement", PAGE.margin + 27, bandY + 68, { lineBreak: false });
+  doc.font("extra").fontSize(34).fillColor(C.bandBrand).text("Spent.", PAGE.margin + 26, bandY + 24, { characterSpacing: -1.2, lineBreak: false });
+  doc.font("semibold").fontSize(10).fillColor(C.bandSoft).text("Personal finance statement", PAGE.margin + 27, bandY + 68, { lineBreak: false });
 
   const rightX = PAGE.margin + CONTENT_W - 26;
-  doc.font("bold").fontSize(8).fillColor(C.accentDark).text("STATEMENT PERIOD", rightX - 220, bandY + 28, { width: 220, align: "right", characterSpacing: 0.8, lineBreak: false });
-  doc.font("extra").fontSize(15).fillColor(C.text).text(period, rightX - 260, bandY + 42, { width: 260, align: "right", lineBreak: false });
-  doc.font("semibold").fontSize(8.5).fillColor(C.accentDark).text(`Generated ${format(data.generatedAt, "d MMM yyyy, h:mm a")}`, rightX - 220, bandY + 68, { width: 220, align: "right", lineBreak: false });
+  doc.font("bold").fontSize(8).fillColor(C.bandSoft).text("STATEMENT PERIOD", rightX - 220, bandY + 28, { width: 220, align: "right", characterSpacing: 0.8, lineBreak: false });
+  doc.font("extra").fontSize(15).fillColor(C.bandStrong).text(period, rightX - 260, bandY + 42, { width: 260, align: "right", lineBreak: false });
+  doc.font("semibold").fontSize(8.5).fillColor(C.bandSoft).text(`Generated ${format(data.generatedAt, "d MMM yyyy, h:mm a")}`, rightX - 220, bandY + 68, { width: 220, align: "right", lineBreak: false });
 
   // ------------------------------------------------------------------ prepared for
   let y = bandY + bandH + 18;
@@ -94,9 +125,9 @@ export async function renderStatementPdf(data: StatementData): Promise<Buffer> {
 
   // ------------------------------------------------------------------ summary tiles
   const tiles: { label: string; value: string; color: string; bg: string; sub?: string }[] = [
-    { label: "Money in", value: money(data.totals.income), color: C.accent, bg: C.surface2 },
+    { label: "Money in", value: money(data.totals.income), color: C.income, bg: C.surface2 },
     { label: "Money out", value: money(data.totals.expense), color: C.text, bg: C.surface2 },
-    { label: "Net", value: `${data.totals.net >= 0 ? "+" : "-"}${money(Math.abs(data.totals.net))}`, color: data.totals.net >= 0 ? C.accent : C.expense, bg: C.surface2 },
+    { label: "Net", value: `${data.totals.net >= 0 ? "+" : "-"}${money(Math.abs(data.totals.net))}`, color: data.totals.net >= 0 ? C.income : C.expense, bg: C.surface2 },
     {
       label: "Saved",
       value: data.totals.savedPercent === null ? "n/a" : `${data.totals.savedPercent}%`,
@@ -162,7 +193,7 @@ export async function renderStatementPdf(data: StatementData): Promise<Buffer> {
     data.accounts.forEach((acc, i) => {
       if (i % 2 === 0) doc.roundedRect(PAGE.margin, y - 5, CONTENT_W, 26, 10).fill(C.bg);
       doc.font("semibold").fontSize(9.5).fillColor(C.text).text(acc.name, PAGE.margin + 14, y + 2, { width: 230, ellipsis: true, lineBreak: false });
-      doc.font("bold").fontSize(9.5).fillColor(C.accent).text(money(acc.moneyIn, acc.currency), colIn - 110, y + 2, { width: 110, align: "right", lineBreak: false });
+      doc.font("bold").fontSize(9.5).fillColor(C.income).text(money(acc.moneyIn, acc.currency), colIn - 110, y + 2, { width: 110, align: "right", lineBreak: false });
       doc.font("bold").fontSize(9.5).fillColor(C.text).text(money(acc.moneyOut, acc.currency), colOut - 110, y + 2, { width: 110, align: "right", lineBreak: false });
       y += 26;
     });
@@ -179,7 +210,7 @@ export async function renderStatementPdf(data: StatementData): Promise<Buffer> {
   const ROW_H = 31;
 
   const tableHeader = () => {
-    doc.roundedRect(PAGE.margin, y, CONTENT_W, 26, 10).fill(C.accent);
+    doc.roundedRect(PAGE.margin, y, CONTENT_W, 26, 10).fill(C.tableHead);
     doc.font("bold").fontSize(7.5).fillColor("#FFFFFF");
     doc.text("DATE", cols.date, y + 9, { characterSpacing: 0.7, lineBreak: false });
     doc.text("DETAILS", cols.details, y + 9, { characterSpacing: 0.7, lineBreak: false });
@@ -216,7 +247,7 @@ export async function renderStatementPdf(data: StatementData): Promise<Buffer> {
       doc.font("regular").fontSize(8.5).fillColor(C.muted).text(t.account, cols.account, y + 7, { width: 120, ellipsis: true, lineBreak: false });
 
       const sign = t.type === "INCOME" ? "+" : t.type === "EXPENSE" ? "-" : "";
-      doc.font("bold").fontSize(9.5).fillColor(t.type === "INCOME" ? C.accent : C.text).text(`${sign}${money(t.amount, t.currency)}`, cols.amountRight - 120, y + 7, { width: 120, align: "right", lineBreak: false });
+      doc.font("bold").fontSize(9.5).fillColor(t.type === "INCOME" ? C.income : C.text).text(`${sign}${money(t.amount, t.currency)}`, cols.amountRight - 120, y + 7, { width: 120, align: "right", lineBreak: false });
       y += ROW_H;
     });
     y += 8;

@@ -32,7 +32,7 @@ export default function ContactPage() {
       </p>
 
       <p className="mt-4 text-sm leading-relaxed text-text-secondary">
-        To delete your account, use Settings &rarr; Delete account on the website or in the Android app. If you can&apos;t sign in, email us and ask us to delete it.
+        To delete your account, use Settings &rarr; Delete account in the Android app. If you can&apos;t sign in, email us and ask us to delete it.
       </p>
 
       <LegalPageFooter current="/contact" />

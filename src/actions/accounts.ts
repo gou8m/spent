@@ -46,6 +46,7 @@ export async function createAccountAction(input: AccountInput): Promise<ActionRe
           parsed.data.type === "CREDIT_CARD" && parsed.data.creditLimit
             ? toMinorUnits(parsed.data.creditLimit, parsed.data.currency)
             : null,
+        last4: (parsed.data.type === "BANK" || parsed.data.type === "CREDIT_CARD") && parsed.data.last4 ? parsed.data.last4 : null,
         allowExpense: parsed.data.type === "SAVINGS" ? (parsed.data.allowExpense ?? true) : true,
         isEmergencyFund,
         icon: parsed.data.icon,
@@ -84,6 +85,7 @@ export async function updateAccountAction(id: string, input: AccountInput): Prom
           parsed.data.type === "CREDIT_CARD" && parsed.data.creditLimit
             ? toMinorUnits(parsed.data.creditLimit, parsed.data.currency)
             : null,
+        last4: (parsed.data.type === "BANK" || parsed.data.type === "CREDIT_CARD") && parsed.data.last4 ? parsed.data.last4 : null,
         allowExpense: parsed.data.type === "SAVINGS" ? (parsed.data.allowExpense ?? true) : true,
         isEmergencyFund,
         icon: parsed.data.icon,

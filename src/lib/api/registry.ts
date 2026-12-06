@@ -48,6 +48,7 @@ import * as backupActions from "@/actions/backup";
 import * as exchangeActions from "@/actions/exchange-rate";
 import * as partyActions from "@/actions/parties";
 import * as splitActions from "@/actions/split";
+import * as importActions from "@/actions/import";
 import * as pushActions from "@/actions/push";
 
 /** JSON has no dates: any ISO date-time string in the arguments becomes a real Date, which is what the
@@ -210,6 +211,7 @@ function pick(mod: Record<string, unknown>, names: string[]): Record<string, Act
 /** Writes: the website's own server actions, called by name with their arguments as a JSON array. */
 export const ACTIONS: Record<string, Action> = {
   ...pick(pushActions, ["registerPushDeviceAction", "unregisterPushDeviceAction"]),
+  ...pick(importActions, ["previewImportAction", "commitImportAction"]),
   ...pick(transactionActions, [
     "createTransactionAction",
     "updateTransactionAction",

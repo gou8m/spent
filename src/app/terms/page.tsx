@@ -3,7 +3,7 @@ import { BackHeader } from "@/components/layout/back-header";
 import { LegalPageFooter } from "@/components/legal-page-footer";
 import { SUPPORT_EMAIL } from "@/lib/constants";
 
-const LAST_UPDATED = "November 29, 2026";
+const LAST_UPDATED = "December 6, 2026";
 
 export default function TermsPage() {
   return (
@@ -12,7 +12,7 @@ export default function TermsPage() {
       <p className="mt-3.5 text-[0.8125rem] text-text-secondary">Last updated {LAST_UPDATED}</p>
 
       <div className="mt-4.5 space-y-5 text-sm leading-relaxed text-text-primary">
-        <p>Spent (&ldquo;the app,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;) is a personal finance tracker: you manually record accounts, transactions, categories, budgets, goals, recurring bills, and loans so you can see where your money goes. By creating an account or using Spent, on the website or in the Android app, you agree to these terms.</p>
+        <p>Spent (&ldquo;the app,&rdquo; &ldquo;we,&rdquo; &ldquo;us&rdquo;) is a personal finance tracker: you manually record accounts, transactions, categories, budgets, goals, recurring bills, and loans so you can see where your money goes. By creating an account or using Spent in the Android app, you agree to these terms.</p>
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">What Spent is (and isn&apos;t)</h2>
@@ -23,7 +23,7 @@ export default function TermsPage() {
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">The Android app</h2>
-          <p className="mt-2">Spent is also an Android app, installed from our website or a store. It uses the same account and the same data as the website, and these terms apply to both. On top of what the website does, the app keeps a few things on your phone: a sign-in token protected by the Android Keystore, a local copy of your own data so it opens quickly and works without a connection, and a queue of entries you saved while offline, which are sent when you are back online. It also offers an optional App lock, which uses your phone&apos;s fingerprint, face or screen lock, and optional alerts shown on your phone. Our <Link href="/privacy" className="text-accent-text hover:underline">Privacy Policy</Link> explains each of these.</p>
+          <p className="mt-2">Spent is an Android app, installed from our website or from Google Play. These terms apply to the app and to our website. The app keeps a few things on your phone: a sign-in token protected by the Android Keystore, a local copy of your own data so it opens quickly and works without a connection, and a queue of entries you saved while offline, which are sent when you are back online. It also offers an optional App lock, which uses your phone&apos;s fingerprint, face or screen lock, optional alerts on your phone (sent through Google&apos;s Firebase Cloud Messaging), and an optional backup folder. Alerts are a convenience: whether and when one arrives depends on your phone and on Google&apos;s service, so a missing alert does not make a bill any less due. Our <Link href="/privacy" className="text-accent-text hover:underline">Privacy Policy</Link> explains each of these.</p>
         </section>
 
         <section>
@@ -38,7 +38,7 @@ export default function TermsPage() {
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Your data</h2>
-          <p className="mt-2">You own the financial data you enter. We don&apos;t claim any rights to it beyond what&apos;s needed to run the app and provide support. You can download a full backup of your data at any time from Settings &rarr; Backup &amp; restore, clear all of it from the same page, and delete your account yourself from Settings &rarr; Delete account, on the website or in the Android app — see our <Link href="/privacy" className="text-accent-text hover:underline">Privacy Policy</Link>.</p>
+          <p className="mt-2">You own the financial data you enter. We don&apos;t claim any rights to it beyond what&apos;s needed to run the app and provide support. You can download a full backup of your data at any time from Settings &rarr; Backup &amp; restore, clear all of it from the same page, and delete your account yourself from Settings &rarr; Delete account in the Android app — see our <Link href="/privacy" className="text-accent-text hover:underline">Privacy Policy</Link>.</p>
         </section>
 
         <section>
@@ -53,7 +53,7 @@ export default function TermsPage() {
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Ending your use</h2>
-          <p className="mt-2">You can stop using Spent at any time. To delete your account, go to Settings &rarr; Delete account, on the website or in the Android app, and type your email to confirm. Everything in your account is then removed permanently and immediately, your sign-ins end, and it cannot be undone. Backups and statements you downloaded stay with you. If you can&apos;t sign in, email <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent-text hover:underline">{SUPPORT_EMAIL}</a> and ask us to delete your account.</p>
+          <p className="mt-2">You can stop using Spent at any time. To delete your account, go to Settings &rarr; Delete account in the Android app, and type your email to confirm. Everything in your account is then removed permanently and immediately, your sign-ins end, and it cannot be undone. Backups and statements you downloaded stay with you. If you can&apos;t sign in, email <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent-text hover:underline">{SUPPORT_EMAIL}</a> and ask us to delete your account.</p>
           <p className="mt-2">We may suspend or end access for serious or repeated breaches of these terms, and we will give notice where that is practical. We may also change or retire features as the app evolves, and will try to give you time to export your data first.</p>
         </section>
 
