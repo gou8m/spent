@@ -7,11 +7,13 @@ import { NextResponse, type NextRequest } from "next/server";
  * Left open: the legal and contact pages, the pages that email links lead to (verify, reset), and downloads.
  * The matcher below leaves the API, static files and the app-links file alone.
  */
-const OPEN_PATHS = ["/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/forgot-password", "/reset-password", "/downloads"];
+const OPEN_PATHS = ["/AdminLogin", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/forgot-password", "/reset-password", "/downloads"];
 
 export default function proxy(req: NextRequest) {
   const { pathname, origin } = req.nextUrl;
   if (pathname === "/") return NextResponse.rewrite(new URL("/site.html", origin));
+  // The owner's dashboard lives at /AdminLogin; any other spelling goes there.
+  if (pathname.toLowerCase() === "/adminlogin" && pathname !== "/AdminLogin") return NextResponse.redirect(new URL("/AdminLogin", origin));
   if (OPEN_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
   return NextResponse.redirect(new URL("/", origin));
 }

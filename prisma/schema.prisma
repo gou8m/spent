@@ -549,3 +549,10 @@ model SplitSettlement {
 
   @@index([groupId])
 }
+
+// Small server-side settings. Holds the hash of the owner's private dashboard link (never the link itself).
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
