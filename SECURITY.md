@@ -8,7 +8,7 @@ Spent. handles personal financial records, so security reports are taken serious
 
 Email **help@spentonline.in** with:
 
-- what you found and where (URL or file),
+- what you found and where (the endpoint, screen or file),
 - steps to reproduce it,
 - the impact you think it has.
 
@@ -16,10 +16,10 @@ You will get an acknowledgement as soon as possible, and I will keep you updated
 
 ## Scope
 
-In scope: the app at [www.spentonline.in](https://www.spentonline.in) and the code in this repository, including authentication, access to other users' data, and the Android app.
+In scope: the Android app, the server behind `spentonline.in` (the `/api/v1` API, sign-in, account deletion and emails), and the code in this repository, including access to other people's data.
 
-Out of scope: social engineering, denial-of-service, and issues in third-party services (Supabase, Vercel, Resend, Google) that should be reported to them.
+Out of scope: social engineering, denial-of-service, and issues in third-party services (Supabase, Vercel, Resend, Google, Firebase) that should be reported to them.
 
 ## Supported versions
 
-Only the latest deployed version is supported.
+Only the latest release of the app and the latest deployed server are supported.
