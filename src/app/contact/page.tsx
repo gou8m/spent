@@ -6,7 +6,7 @@ import { SUPPORT_EMAIL } from "@/lib/constants";
 export default function ContactPage() {
   return (
     <main className="mx-auto max-w-2xl px-5 pb-12 pt-7 sm:px-6">
-      <BackHeader href="/login" title="Contact" />
+      <BackHeader href="/" title="Contact" />
       <p className="mt-3.5 text-sm leading-snug text-text-secondary">
         Questions, feedback, a bug you ran into, or a request about your account or data — all of it goes to the same
         place. We read every email and reply from a real person, not a ticket bot.

@@ -50,14 +50,14 @@ Nothing to connect and nothing to allow. You write your own entries, and Spent s
 
 ```text
 android-app/   The Android app (Kotlin, Jetpack Compose). Build and release guide: android-app/README.md
-src/           The server: Next.js API (/api/v1), sign-in, emails, and the pages email links open
+src/           The server: Next.js API (/api/v1), sign-in, emails, the legal pages, the pages email links open, and the owner's private dashboard
 prisma/        Database schema and migrations (PostgreSQL)
 public/        The one-page website (site.html), static files and the app-links file
 docs/          Screenshots, the design source scripts, and an archive of finished plans
 tests/         Server tests (vitest); the app has its own unit and screenshot tests
 ```
 
-The app and the server share one database through the token API under `/api/v1`. The website is a single page about the app plus the legal pages; the old web app is retired. Open work: [TODO.md](TODO.md). History and finished plans: [docs/archive](docs/archive).
+The app and the server share one database through the token API under `/api/v1`. The website is a single page about the app plus the legal pages; the old web app has been removed. Open work: [TODO.md](TODO.md). History and finished plans: [docs/archive](docs/archive).
 
 ## Run the server locally
 

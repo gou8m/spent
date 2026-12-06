@@ -20,12 +20,12 @@ export default async function VerifyEmailPage({
       icon={failed ? <XCircle size={44} strokeWidth={2} /> : <CheckCircle2 size={44} strokeWidth={2} />}
       title={failed ? "Verification failed" : "Email verified"}
       actions={
-        <Link href="/login" className="block">
-          <Button size="lg" className="w-full rounded-[20px] text-[1.0625rem] font-bold">Go to sign in</Button>
+        <Link href="/" className="block">
+          <Button size="lg" className="w-full rounded-[20px] text-[1.0625rem] font-bold">Back to Spent</Button>
         </Link>
       }
     >
-      {failed ? result.error : "You can now sign in to your account."}
+      {failed ? result.error : "Open the Spent app and sign in."}
     </AuthStatus>
   );
 }

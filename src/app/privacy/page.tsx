@@ -7,7 +7,7 @@ const LAST_UPDATED = "December 6, 2026";
 export default function PrivacyPage() {
   return (
     <main className="mx-auto max-w-2xl px-5 pb-12 pt-7 sm:px-6">
-      <BackHeader href="/login" title="Privacy Policy" />
+      <BackHeader href="/" title="Privacy Policy" />
       <p className="mt-3.5 text-[0.8125rem] text-text-secondary">Last updated {LAST_UPDATED}</p>
 
       <div className="mt-4.5 space-y-5 text-sm leading-relaxed text-text-primary">

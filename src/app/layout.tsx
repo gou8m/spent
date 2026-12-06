@@ -4,10 +4,6 @@ import { Inter } from "next/font/google";
 import { Toaster } from "sonner";
 import { ThemeProvider } from "@/components/theme-provider";
 import { InlineScript } from "@/components/inline-script";
-import { PwaRegister } from "@/components/pwa-register";
-import { OfflineBanner } from "@/components/offline-banner";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { KeyboardInset } from "@/components/layout/keyboard-inset";
 import "./globals.css";
 
 const SET_THEME_BEFORE_PAINT = `(function(){try{var t=localStorage.getItem("theme")||"system";var d=t==="dark"||(t==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light"}catch(e){}})()`;
@@ -28,14 +24,9 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  // Lets the layout extend under notches and the gesture bar; the bottom nav, FAB and sheets
-  // add env(safe-area-inset-*) padding so nothing is hidden behind them.
-  viewportFit: "cover",
-  // On Android the page itself shrinks when the keyboard opens, so a bottom sheet sits right above it.
-  interactiveWidget: "resizes-content",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F4FAF2" },
-    { media: "(prefers-color-scheme: dark)", color: "#0E1712" },
+    { media: "(prefers-color-scheme: light)", color: "#F4F5F8" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
 
@@ -46,15 +37,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <InlineScript html={SET_THEME_BEFORE_PAINT} />
       </head>
       <body className="min-h-screen antialiased">
-        <PwaRegister />
-        <KeyboardInset />
-        <OfflineBanner />
         <ThemeProvider>
-          <TooltipProvider delayDuration={300}>{children}</TooltipProvider>
+          {children}
           <Toaster
             position="bottom-center"
             offset={{ bottom: 24 }}
-            mobileOffset={{ bottom: "calc(104px + env(safe-area-inset-bottom))", left: 20, right: 20 }}
+            mobileOffset={{ bottom: 24, left: 20, right: 20 }}
             toastOptions={{
               unstyled: false,
               style: {

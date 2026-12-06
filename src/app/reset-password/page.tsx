@@ -3,7 +3,6 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
@@ -85,21 +84,18 @@ function ResetPasswordForm() {
         title={link === "expired" ? "This link has expired" : "This link cannot be used"}
         actions={
           <>
-            <Button size="lg" className="w-full rounded-[20px] text-[1.0625rem] font-bold" onClick={() => router.push("/forgot-password")}>
-              Get a new link
-            </Button>
-            <Button size="lg" variant="secondary" className="w-full rounded-[20px] text-[1.0625rem] font-bold" onClick={() => router.push("/login")}>
-              Back to sign in
+            <Button size="lg" className="w-full rounded-[20px] text-[1.0625rem] font-bold" onClick={() => router.push("/")}>
+              Back to Spent
             </Button>
           </>
         }
       >
-        {link === "expired" ? "Reset links work for 1 hour." : "It may have been used already, or a newer link was sent."}
+        {link === "expired" ? "Reset links work for 1 hour. Open the Spent app, tap Forgot password and we will send a new one." : "It may have been used already, or a newer link was sent. In the Spent app, tap Forgot password for a fresh one."}
       </AuthStatus>
     );
   }
 
-  if (link === "checking") return <AuthShell backHref="/login" title="New password">{null}</AuthShell>;
+  if (link === "checking") return <AuthShell backHref="/" title="New password">{null}</AuthShell>;
 
   if (succeeded) {
     return (
@@ -107,26 +103,24 @@ function ResetPasswordForm() {
         icon={<CheckCircle2 size={44} strokeWidth={2} />}
         title="Password updated"
         actions={
-          <Button size="lg" className="w-full rounded-[20px] text-[1.0625rem] font-bold" onClick={() => router.push("/login")}>
-            Go to sign in
+          <Button size="lg" className="w-full rounded-[20px] text-[1.0625rem] font-bold" onClick={() => router.push("/")}>
+            Back to Spent
           </Button>
         }
       >
-        You can now sign in with your new password.
+        Open the Spent app and sign in with your new password.
       </AuthStatus>
     );
   }
 
   return (
-    <AuthShell backHref="/login" title="New password" subtitle="Choose a strong password you haven't used before.">
+    <AuthShell backHref="/" title="New password" subtitle="Choose a strong password you haven't used before.">
       <form onSubmit={handleSubmit(onSubmit)} className="mt-6 space-y-4">
         {formError && (
           <div className="rounded-2xl bg-error-subtle px-4 py-2.5 text-sm text-error" role="alert">
             {formError}
             {formError.includes("expired") || formError.includes("invalid") ? (
-              <Link href="/forgot-password" className="mt-1 block font-medium underline">
-                Request a new link
-              </Link>
+              <span className="mt-1 block font-medium">In the Spent app, tap Forgot password for a new link.</span>
             ) : null}
           </div>
         )}
