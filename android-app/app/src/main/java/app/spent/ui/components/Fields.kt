@@ -1,5 +1,6 @@
 package app.spent.ui.components
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,7 +39,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.spent.ui.theme.PlusJakarta
+import app.spent.ui.theme.Inter
 import app.spent.ui.theme.Spent
 
 /** A labelled, pill-shaped input in the website's style. */
@@ -67,21 +68,13 @@ fun PillField(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null && (labelInfo != null || labelAction != null)) {
-            // Fixed at the label's own line height, so every field in a form sits on the same rhythm.
-            Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel(label)
-                if (labelInfo != null) InfoPopover(labelInfo, Modifier.padding(start = 2.dp))
-                Box(Modifier.weight(1f))
-                labelAction?.invoke()
-            }
-        } else if (label != null) SectionLabel(label)
+        if (label != null) FieldLabel(label, labelInfo, labelAction)
         Row(
             Modifier
                 .fillMaxWidth()
                 .height(if (singleLine) 52.dp else 96.dp)
-                .background(if (focused) c.surface else c.surface2, RoundedCornerShape(18.dp))
-                .border(2.dp, if (error != null) c.expense else if (focused) c.accent else Color.Transparent, RoundedCornerShape(18.dp))
+                .card(RoundedCornerShape(18.dp), if (focused) c.surface else c.surface2)
+                .border(2.dp, if (error != null) c.expense else if (focused) c.accent else c.border, RoundedCornerShape(18.dp))
                 .padding(horizontal = 18.dp),
             verticalAlignment = if (singleLine) Alignment.CenterVertically else Alignment.Top,
         ) {
@@ -93,7 +86,7 @@ fun PillField(
                     onValueChange = onValueChange,
                     singleLine = singleLine,
                     interactionSource = interaction,
-                    textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.Normal),
+                    textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = Inter, fontWeight = FontWeight.Normal),
                     cursorBrush = SolidColor(c.accent),
                     visualTransformation = if (password && !visible) PasswordVisualTransformation() else VisualTransformation.None,
                     keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),
@@ -111,21 +104,32 @@ fun PillField(
     }
 }
 
-/** Two or three options in a row; the current one is the green pill. */
+/** A field's label, with its (i) and action if it has them. Fixed height, so every field sits on the same rhythm. */
+@Composable
+fun FieldLabel(label: String, info: String? = null, action: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().height(20.dp), verticalAlignment = Alignment.CenterVertically) {
+        SectionLabel(label)
+        if (info != null) InfoPopover(info, Modifier.padding(start = 2.dp))
+        Box(Modifier.weight(1f))
+        action?.invoke()
+    }
+}
+
+/** Two or three options in a row; the current one is the raised white pill. */
 @Composable
 fun <T> Segmented(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = Spent.colors
     Row(
-        modifier.fillMaxWidth().height(50.dp).background(c.surface2, RoundedCornerShape(18.dp)).padding(4.dp),
+        modifier.fillMaxWidth().height(50.dp).background(c.surface3, CircleShape).padding(4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         options.forEach { (value, label) ->
             val on = value == selected
-            val bg = androidx.compose.animation.animateColorAsState(if (on) c.accent else Color.Transparent, label = "seg").value
+            val bg = androidx.compose.animation.animateColorAsState(if (on) c.segmentOn else Color.Transparent, label = "seg").value
             Box(
-                Modifier.weight(1f).fillMaxWidth().height(42.dp).then(if (on) Modifier.shadow(6.dp, RoundedCornerShape(14.dp), ambientColor = c.accent.copy(alpha = 0.25f), spotColor = c.accent.copy(alpha = 0.25f)) else Modifier).background(bg, RoundedCornerShape(14.dp)).pressable({ onSelect(value) }, scaleTo = 0.97f),
+                Modifier.weight(1f).fillMaxWidth().height(42.dp).then(if (on) Modifier.shadow(2.dp, CircleShape, ambientColor = c.overlay, spotColor = c.overlay) else Modifier).background(bg, CircleShape).pressable({ onSelect(value) }, scaleTo = 0.97f),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, color = if (on) c.textOnAccent else c.textPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            ) { Text(label, color = if (on) c.textPrimary else c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) }
         }
     }
 }

@@ -1,5 +1,10 @@
 package app.spent.ui
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.pager.HorizontalPager
+import app.spent.ui.components.spoken
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -87,7 +92,6 @@ import app.spent.ui.screens.BackupScreen
 import app.spent.ui.screens.BudgetsScreen
 import app.spent.ui.screens.CalendarScreen
 import app.spent.ui.screens.GoalsScreen
-import app.spent.ui.screens.MenuSheet
 import app.spent.ui.screens.NotificationsScreen
 import app.spent.ui.screens.PreferencesScreen
 import app.spent.ui.screens.ProfileScreen
@@ -100,6 +104,9 @@ import app.spent.ui.theme.Spent
 import kotlin.math.roundToInt
 
 object Routes {
+    /** The four bottom-bar pages live side by side under this one destination. */
+    const val TABS_HOST = "tabs"
+    const val SPENDING = "spending"
     const val HOME = "home"
     const val TRANSACTIONS = "transactions"
     const val ACCOUNTS = "accounts"
@@ -113,6 +120,7 @@ object Routes {
     const val PROFILE = "profile"
     const val PREFERENCES = "preferences"
     const val BACKUP = "backup"
+    const val IMPORT = "import"
     const val ABOUT = "about"
     const val CATEGORIES = "categories"
     const val CONTACT = "contact"
@@ -135,7 +143,7 @@ private val TABS = listOf(
     Tab(Routes.SETTINGS, "Settings", "sliders-horizontal"),
 )
 
-private fun isTabRoute(route: String?) = TABS.any { it.route == route }
+private fun isTabRoute(route: String?) = route == Routes.TABS_HOST
 
 private typealias EnterT = AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition
 private typealias ExitT = AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition
@@ -174,8 +182,18 @@ fun MainShell(container: AppContainer) {
     val c = Spent.colors
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
-    val route = entry?.destination?.route
-    val onTab = TABS.any { it.route == route }
+    val destination = entry?.destination?.route
+    val pager = rememberPagerState { TABS.size }
+    val scope = rememberCoroutineScope()
+    val onTab = destination == null || destination == Routes.TABS_HOST
+    // On the tabs, the "route" is the page the pager is showing.
+    val route = if (onTab) TABS[pager.currentPage].route else destination
+    fun goTab(tab: String) {
+        val page = TABS.indexOfFirst { it.route == tab }
+        if (page < 0) return
+        if (nav.currentDestination?.route != Routes.TABS_HOST) nav.popBackStack(Routes.TABS_HOST, false)
+        scope.launch { pager.animateScrollToPage(page) }
+    }
     var txRefresh by remember { mutableIntStateOf(0) }
     var openTx by remember { mutableStateOf<String?>(null) }
     var addOpen by remember { mutableStateOf(false) }
@@ -185,8 +203,15 @@ fun MainShell(container: AppContainer) {
     var addDate by remember { mutableStateOf<java.time.LocalDate?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     var menuOpen by remember { mutableStateOf(false) }
+    var menuShown by remember { mutableStateOf(false) }
+    // "Pay from one of my accounts" on a loan.
+    val repayRequest by app.spent.data.LoanRepay.pending.collectAsStateWithLifecycle()
+    var repaying by remember { mutableStateOf<app.spent.data.LoanRepay.Request?>(null) }
+    LaunchedEffect(repayRequest) { app.spent.data.LoanRepay.consume()?.let { repaying = it } }
 
     LaunchedEffect(Unit) { container.repo.bootstrap.start() }
+    // Back on screen after a while: load again, so changes made elsewhere appear.
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { container.repo.refreshOnReturn() }
     val boot by container.repo.bootstrap.state.collectAsStateWithLifecycle()
     var addType by remember { mutableStateOf("EXPENSE") }
     val view = androidx.compose.ui.platform.LocalView.current
@@ -197,7 +222,7 @@ fun MainShell(container: AppContainer) {
         when (launchAction) {
             app.spent.platform.LaunchActions.ADD_EXPENSE -> { addType = "EXPENSE"; addOpen = true }
             app.spent.platform.LaunchActions.ADD_INCOME -> { addType = "INCOME"; addOpen = true }
-            app.spent.platform.LaunchActions.TRANSACTIONS -> nav.switchTab(Routes.TRANSACTIONS)
+            app.spent.platform.LaunchActions.TRANSACTIONS -> goTab(Routes.TRANSACTIONS)
             app.spent.platform.LaunchActions.NOTIFICATIONS -> nav.navigate(Routes.NOTIFICATIONS)
             else -> return@LaunchedEffect
         }
@@ -205,7 +230,9 @@ fun MainShell(container: AppContainer) {
     }
     // Phone alerts: keep the background check scheduled, and ask for the permission once, a while after start.
     LaunchedEffect(Unit) { runCatching { app.spent.platform.Alerts.schedule(context) } }
+    LaunchedEffect(Unit) { runCatching { app.spent.platform.DriveBackup.schedule(context, container.prefs.driveFrequency) } }
     app.spent.ui.screens.NotificationPermissionPrompt(container, enabled = boot.data != null)
+    app.spent.ui.screens.BackupFolderPrompt(container, enabled = boot.data != null)
 
     // The bar and the add button travel with the scroll, pixel for pixel, like the website: scroll down N and the bar
     // moves N toward hidden, scroll up N and it comes back. Settings (one short screen) keeps its bar in place.
@@ -231,71 +258,81 @@ fun MainShell(container: AppContainer) {
         }
     }
 
-    // Swipe left or right on a tab screen to go to the next or previous tab, like the website (ignored when a sheet
-    // is open, when a child already used the sideways movement, or when the movement is mostly vertical).
-    val tabIndex = TABS.indexOfFirst { it.route == route }
-    val swipe = Modifier.pointerInput(tabIndex) {
-        if (tabIndex < 0) return@pointerInput
-        val minDistance = 72.dp.toPx()
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
-            val startTime = down.uptimeMillis
-            var ok = app.spent.ui.Overlays.open.intValue == 0
-            var end = down.position
-            var lastTime = startTime
-            while (true) {
-                val event = awaitPointerEvent(PointerEventPass.Final)
-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                if (change.isConsumed && kotlin.math.abs(change.position.x - change.previousPosition.x) > kotlin.math.abs(change.position.y - change.previousPosition.y)) ok = false
-                end = change.position
-                lastTime = change.uptimeMillis
-                if (!change.pressed) break
-            }
-            val dx = end.x - down.position.x
-            val dy = end.y - down.position.y
-            if (ok && lastTime - startTime <= 700 && kotlin.math.abs(dx) >= minDistance && kotlin.math.abs(dx) >= kotlin.math.abs(dy) * 1.8f) {
-                val next = TABS.getOrNull(tabIndex + if (dx < 0) 1 else -1)
-                if (next != null) {
-                    app.spent.ui.Haptics.tap(view)
-                    nav.switchTab(next.route)
-                }
-            }
-        }
-    }
-
-    Box(Modifier.fillMaxSize().background(c.bg).nestedScroll(scrollHide).then(swipe)) {
+    Box(Modifier.fillMaxSize().background(c.bg).nestedScroll(scrollHide)) {
         NavHost(
             navController = nav,
-            startDestination = Routes.HOME,
+            startDestination = Routes.TABS_HOST,
             enterTransition = navEnter,
             exitTransition = navExit,
             popEnterTransition = navPopEnter,
             popExitTransition = navPopExit,
         ) {
-            composable(Routes.HOME) {
-                HomeScreen(
-                    container,
-                    onOpenTransaction = { openTx = it },
-                    onOpenAccounts = { nav.switchTab(Routes.ACCOUNTS) },
-                    onOpenBudgets = { nav.navigate(Routes.BUDGETS) },
-                    onOpenGoals = { nav.navigate(Routes.GOALS) },
-                    onOpenTransactions = { nav.switchTab(Routes.TRANSACTIONS) },
-                    onOpenMenu = { menuOpen = true },
-                    onOpenNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
-                    notificationCount = boot.data?.notifications?.count { !it.read } ?: 0,
-                    onOpenProfile = { nav.navigate(Routes.PROFILE) },
-                    onOpenRecurring = { nav.navigate(Routes.RECURRING) },
-                    onAddTransaction = { addOpen = true },
-                )
+            composable(Routes.TABS_HOST) {
+                // Back from another tab returns to Home first.
+                androidx.activity.compose.BackHandler(enabled = pager.currentPage != 0) { goTab(Routes.HOME) }
+                HorizontalPager(pager, Modifier.fillMaxSize(), beyondViewportPageCount = 1, userScrollEnabled = app.spent.ui.Overlays.open.intValue == 0, key = { TABS[it].route }) { page ->
+                    when (TABS[page].route) {
+                        Routes.HOME -> {
+                            HomeScreen(
+                                container,
+                                onOpenTransaction = { openTx = it },
+                                onOpenAccounts = { goTab(Routes.ACCOUNTS) },
+                                onOpenBudgets = { nav.navigate(Routes.BUDGETS) },
+                                onOpenGoals = { nav.navigate(Routes.GOALS) },
+                                onOpenTransactions = { goTab(Routes.TRANSACTIONS) },
+                                onOpenMenu = { menuOpen = true },
+                                onOpenNotifications = { nav.navigate(Routes.NOTIFICATIONS) },
+                                notificationCount = boot.data?.notifications?.count { !it.read } ?: 0,
+                                onOpenProfile = { nav.navigate(Routes.PROFILE) },
+                                onOpenRecurring = { nav.navigate(Routes.RECURRING) },
+                                onAddTransaction = { addOpen = true },
+                            )
+                        }
+                        Routes.TRANSACTIONS -> {
+                            TransactionsScreen(
+                                container,
+                                txRefresh,
+                                onBack = { goTab(Routes.HOME) },
+                                onOpenParty = { nav.navigate("${Routes.PARTY}/${android.net.Uri.encode(it)}") },
+                                onOpenGroup = { nav.navigate("${Routes.GROUP}/${android.net.Uri.encode(it)}") },
+                                active = pager.currentPage == TABS.indexOfFirst { it.route == Routes.TRANSACTIONS },
+                            ) { openTx = it }
+                        }
+                        Routes.ACCOUNTS -> {
+                            AccountsScreen(
+                                container,
+                                onBack = { goTab(Routes.HOME) },
+                                onOpenLoans = { nav.navigate(Routes.LOANS) },
+                                onSeeAllTransactions = { id ->
+                                    app.spent.data.PendingFilter.request(app.spent.data.PendingFilter.Request(accountId = id))
+                                    goTab(Routes.TRANSACTIONS)
+                                },
+                            ) { openTx = it }
+                        }
+                        Routes.SETTINGS -> {
+                            SettingsScreen(
+                                container,
+                                onProfile = { nav.navigate(Routes.PROFILE) },
+                                onPreferences = { nav.navigate(Routes.PREFERENCES) },
+                                onBackup = { nav.navigate(Routes.BACKUP) },
+                                onAbout = { nav.navigate(Routes.ABOUT) },
+                                onHowToUse = { nav.navigate(Routes.GET_STARTED) },
+                                onMenu = { menuOpen = true },
+                                onCategories = { nav.navigate(Routes.CATEGORIES) },
+                            )
+                        }
+                    }
+                }
             }
-            composable(Routes.TRANSACTIONS) {
-                TransactionsScreen(
+            composable(Routes.SPENDING) {
+                app.spent.ui.screens.SpendingScreen(
                     container,
-                    txRefresh,
-                    onBack = { nav.switchTab(Routes.HOME) },
-                    onOpenParty = { nav.navigate("${Routes.PARTY}/${android.net.Uri.encode(it)}") },
-                    onOpenGroup = { nav.navigate("${Routes.GROUP}/${android.net.Uri.encode(it)}") },
-                ) { openTx = it }
+                    onEdit = { nav.navigate(Routes.CATEGORIES) },
+                    onSeeAll = { cat ->
+                        app.spent.data.PendingFilter.request(app.spent.data.PendingFilter.Request(categoryId = cat.id, type = cat.type))
+                        goTab(Routes.TRANSACTIONS)
+                    },
+                ) { nav.popBackStack() }
             }
             composable("${Routes.PARTY}/{key}") { e ->
                 app.spent.ui.screens.PartyChatScreen(
@@ -321,28 +358,6 @@ fun MainShell(container: AppContainer) {
             composable("${Routes.GROUP}/{id}") { e ->
                 app.spent.ui.screens.GroupDetailScreen(container, e.arguments?.getString("id").orEmpty(), onBack = { nav.popBackStack() })
             }
-            composable(Routes.ACCOUNTS) {
-                AccountsScreen(
-                    container,
-                    onBack = { nav.switchTab(Routes.HOME) },
-                    onOpenLoans = { nav.navigate(Routes.LOANS) },
-                    onSeeAllTransactions = { id ->
-                        app.spent.data.PendingFilter.request(app.spent.data.PendingFilter.Request(accountId = id))
-                        nav.switchTab(Routes.TRANSACTIONS)
-                    },
-                ) { openTx = it }
-            }
-            composable(Routes.SETTINGS) {
-                SettingsScreen(
-                    container,
-                    onProfile = { nav.navigate(Routes.PROFILE) },
-                    onPreferences = { nav.navigate(Routes.PREFERENCES) },
-                    onBackup = { nav.navigate(Routes.BACKUP) },
-                    onAbout = { nav.navigate(Routes.ABOUT) },
-                    onHowToUse = { nav.navigate(Routes.GET_STARTED) },
-                    onMenu = { menuOpen = true },
-                )
-            }
             composable(Routes.BUDGETS) { BudgetsScreen(container) { nav.popBackStack() } }
             composable(Routes.GOALS) { GoalsScreen(container) { nav.popBackStack() } }
             composable(Routes.RECURRING) { RecurringScreen(container) { nav.popBackStack() } }
@@ -350,11 +365,11 @@ fun MainShell(container: AppContainer) {
             composable(Routes.REPORTS) {
                 ReportsScreen(container, { nav.popBackStack() }, onSeeAll = { from, to ->
                     app.spent.data.PendingFilter.request(app.spent.data.PendingFilter.Request(type = "EXPENSE", dateFrom = from, dateTo = to))
-                    nav.switchTab(Routes.TRANSACTIONS)
+                    goTab(Routes.TRANSACTIONS)
                 })
             }
             composable(Routes.NOTIFICATIONS) {
-                NotificationsScreen(container, onNavigate = { target -> runCatching { if (isTabRoute(target)) nav.switchTab(target) else nav.navigate(target) } }) { nav.popBackStack() }
+                NotificationsScreen(container, onNavigate = { target -> runCatching { if (TABS.any { it.route == target }) goTab(target) else nav.navigate(target) } }) { nav.popBackStack() }
             }
             composable(
                 "${Routes.LOANS}?loan={loan}",
@@ -364,7 +379,8 @@ fun MainShell(container: AppContainer) {
             }
             composable(Routes.PROFILE) { ProfileScreen(container, onBack = { nav.popBackStack() }, onBackup = { nav.navigate(Routes.BACKUP) }) }
             composable(Routes.PREFERENCES) { PreferencesScreen(container) { nav.popBackStack() } }
-            composable(Routes.BACKUP) { BackupScreen(container) { nav.popBackStack() } }
+            composable(Routes.BACKUP) { BackupScreen(container, onImport = { nav.navigate(Routes.IMPORT) }) { nav.popBackStack() } }
+            composable(Routes.IMPORT) { app.spent.ui.screens.ImportScreen(container) { nav.popBackStack() } }
             composable(Routes.GET_STARTED) { app.spent.ui.screens.GetStartedScreen(onDone = { nav.popBackStack() }) }
             composable(Routes.ABOUT) {
                 AboutScreen(onBack = { nav.popBackStack() }, onLegal = { page ->
@@ -393,14 +409,10 @@ fun MainShell(container: AppContainer) {
                     container,
                     onSeeAll = { cat ->
                         app.spent.data.PendingFilter.request(app.spent.data.PendingFilter.Request(categoryId = cat.id, type = cat.type))
-                        nav.switchTab(Routes.TRANSACTIONS)
+                        goTab(Routes.TRANSACTIONS)
                     },
                 ) { nav.popBackStack() }
             }
-        }
-
-        if (menuOpen) {
-            MenuSheet(onClose = { menuOpen = false }, onPick = { menuOpen = false; nav.navigate(it) })
         }
 
         // The floating add button exists only on Home and Transactions, as on the website.
@@ -414,6 +426,12 @@ fun MainShell(container: AppContainer) {
             val cap = with(LocalDensity.current) { (if (home) 72.dp else 68.dp).toPx() }
             AddButton(home = home, onClick = { app.spent.ui.Haptics.tap(view); addOpen = true }, hideOffset = { minOf(navHide, cap) })
         }
+
+        UndoDeleteBar(
+            container,
+            Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = if (route == Routes.HOME || route == Routes.TRANSACTIONS) 168.dp else 92.dp),
+            onRestored = { txRefresh++ },
+        )
 
         openTx?.let { id ->
             app.spent.ui.screens.TransactionDetailSheet(
@@ -441,9 +459,16 @@ fun MainShell(container: AppContainer) {
                 onClose = { splitTx = null },
                 onCreateGroup = {
                     app.spent.data.PendingFilter.openView("groups")
-                    nav.switchTab(Routes.TRANSACTIONS)
+                    goTab(Routes.TRANSACTIONS)
                 },
                 onDone = { txRefresh++ },
+            )
+        }
+        repaying?.let { r ->
+            app.spent.ui.screens.TransactionFormSheet(
+                container, null, if (r.received) "INCOME" else "EXPENSE",
+                onClose = { repaying = null }, onSaved = { repaying = null; txRefresh++ },
+                defaultRepayLoanId = r.loanId, onSplit = { splitTx = it },
             )
         }
         if (addOpen) {
@@ -458,11 +483,30 @@ fun MainShell(container: AppContainer) {
         ) {
             BubbleBar(
                 currentRoute = if (onTab) route else lastTabRoute,
-                onSelect = { app.spent.ui.Haptics.tap(view); nav.switchTab(it) },
+                onSelect = { app.spent.ui.Haptics.tap(view); goTab(it) },
                 modifier = Modifier
                     .offset { IntOffset(0, navHide.roundToInt()) }
                     .graphicsLayer { alpha = 1f - navHide / maxHidePx }
                     .then(if (navHide > 0f) Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } } else Modifier),
+                position = { if (onTab) pager.currentPage + pager.currentPageOffsetFraction else TABS.indexOfFirst { it.route == lastTabRoute }.toFloat() },
+            )
+        }
+
+        if (menuOpen) menuShown = true
+        if (menuShown) {
+            val user = boot.data?.user
+            MenuDrawer(
+                open = menuOpen,
+                name = user?.name.orEmpty(),
+                avatar = user?.avatar ?: "avatar-1",
+                current = route,
+                onClose = { menuOpen = false },
+                onProfile = { menuOpen = false; nav.navigate(Routes.PROFILE) },
+                onPick = { picked ->
+                    menuOpen = false
+                    if (TABS.any { it.route == picked }) goTab(picked) else nav.navigate(picked) { launchSingleTop = true }
+                },
+                onGone = { menuShown = false },
             )
         }
     }
@@ -479,6 +523,7 @@ private fun AddButton(home: Boolean, onClick: () -> Unit, modifier: Modifier = M
             .navigationBarsPadding()
             .padding(end = 24.dp, bottom = if (home) 92.dp else 88.dp)
             .offset { IntOffset(0, hideOffset().roundToInt()) }
+            .spoken("Add transaction")
             .size(size)
             .shadow(10.dp, shape, ambientColor = c.accent.copy(alpha = 0.35f), spotColor = c.accent.copy(alpha = 0.35f))
             .clip(shape)
@@ -488,20 +533,12 @@ private fun AddButton(home: Boolean, onClick: () -> Unit, modifier: Modifier = M
     ) { LucideIcon("plus", size = if (home) 26.dp else 24.dp, tint = c.textOnAccent, strokeWidth = 2.5f) }
 }
 
-private fun NavHostController.switchTab(route: String) {
-    navigate(route) {
-        popUpTo(Routes.HOME) { saveState = true }
-        launchSingleTop = true
-        restoreState = true
-    }
-}
-
 /**
- * The floating bottom bar. One green bubble glides to the selected tab on a spring; the icons and
+ * The floating bottom bar. One accent bubble glides to the selected tab on a spring; the icons and
  * labels cross-fade colour as it passes. Sits just above the system gesture area.
  */
 @Composable
-private fun BubbleBar(currentRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier) {
+private fun BubbleBar(currentRoute: String?, onSelect: (String) -> Unit, modifier: Modifier = Modifier, position: () -> Float) {
     val c = Spent.colors
     val selected = TABS.indexOfFirst { it.route == currentRoute }.coerceAtLeast(0)
     BoxWithConstraints(modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp).widthIn(max = 448.dp).fillMaxWidth().height(64.dp)) {
@@ -509,22 +546,18 @@ private fun BubbleBar(currentRoute: String?, onSelect: (String) -> Unit, modifie
         val inner = maxWidth - 8.dp
         val tabWidth = inner / TABS.size
         val tabPx = with(density) { tabWidth.toPx() }
-        val x = remember { Animatable(selected * tabPx) }
-        LaunchedEffect(selected, tabPx) {
-            x.animateTo(selected * tabPx, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
-        }
         Box(
             Modifier
                 .fillMaxSize()
-                .shadow(14.dp, CircleShape, ambientColor = c.accent.copy(alpha = 0.25f), spotColor = c.accent.copy(alpha = 0.25f))
+                .shadow(14.dp, CircleShape, ambientColor = c.overlay, spotColor = c.overlay)
                 .clip(CircleShape)
                 .background(c.surface)
-                .border(1.dp, c.divider, CircleShape)
+                .border(1.dp, c.border, CircleShape)
                 .padding(4.dp),
         ) {
             Box(
                 Modifier
-                    .offset { IntOffset(x.value.roundToInt(), 0) }
+                    .offset { IntOffset((position() * tabPx).roundToInt(), 0) }
                     .width(tabWidth)
                     .fillMaxHeight()
                     .shadow(8.dp, CircleShape, ambientColor = c.accent.copy(alpha = 0.3f), spotColor = c.accent.copy(alpha = 0.3f))

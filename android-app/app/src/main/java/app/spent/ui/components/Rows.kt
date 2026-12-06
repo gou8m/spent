@@ -57,8 +57,32 @@ fun dayHeading(date: LocalDate, today: LocalDate = LocalDate.now()): String = wh
     else -> date.fmtDay()
 }
 
+/** A set of transactions (one day, one list) in a single card. */
 @Composable
-fun TransactionRow(tx: Transaction, modifier: Modifier = Modifier, balanceAfter: Long? = null, onClick: () -> Unit) {
+fun TransactionCard(
+    items: List<Transaction>,
+    modifier: Modifier = Modifier,
+    balanceAfter: (Transaction) -> Long? = { null },
+    onOpen: (Transaction) -> Unit,
+) {
+    Column(modifier.fillMaxWidth().card(RoundedCornerShape(24.dp))) {
+        items.forEachIndexed { i, tx ->
+            if (i > 0) RowDivider(16.dp)
+            TransactionItem(tx, balanceAfter(tx)) { onOpen(tx) }
+        }
+    }
+}
+
+/** One tappable transaction inside a card. */
+@Composable
+fun TransactionItem(tx: Transaction, balanceAfter: Long? = null, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().pressable({ app.spent.data.TxPreview.remember(tx, balanceAfter); onClick() }, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp)) {
+        TransactionLine(tx, balanceAfter)
+    }
+}
+
+@Composable
+private fun TransactionLine(tx: Transaction, balanceAfter: Long?) {
     val c = Spent.colors
     val transfer = tx.type == "TRANSFER"
     val sign = when (tx.type) {
@@ -67,32 +91,30 @@ fun TransactionRow(tx: Transaction, modifier: Modifier = Modifier, balanceAfter:
         else -> 0
     }
     val subtitle = if (transfer) "${tx.account?.name.orEmpty()} → ${tx.transferToAccount?.name.orEmpty()}" else "${tx.category?.name ?: "Uncategorized"} · ${tx.account?.name.orEmpty()}"
-    SurfaceCard(modifier = modifier.fillMaxWidth(), onClick = onClick, contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (transfer) {
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("arrow-left-right", size = 24.dp, tint = c.info) }
-            } else {
-                IconChip(tx.category?.icon ?: "circle", tx.category?.color ?: "slate", size = 52.dp, flat = true)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        if (transfer) {
+            Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("arrow-left-right", size = 24.dp, tint = c.info) }
+        } else {
+            IconChip(tx.category?.icon ?: "circle", tx.category?.color ?: "slate", size = 52.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(tx.title, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (tx.status == "UPCOMING") LucideIcon("clock", size = 12.dp, tint = c.warning)
+                if (tx.loan != null || tx.loanPayments.isNotEmpty()) LucideIcon("handshake", size = 12.dp, tint = c.accent)
             }
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(tx.title, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (tx.status == "UPCOMING") LucideIcon("clock", size = 12.dp, tint = c.warning)
-                    if (tx.loan != null || tx.loanPayments.isNotEmpty()) LucideIcon("handshake", size = 12.dp, tint = c.accent)
-                }
-                Text(subtitle, color = c.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
-            }
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    formatMoney(tx.amount * if (sign == 0) 1 else sign, tx.currency, signed = sign > 0),
-                    color = if (sign > 0) c.income else c.textPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    modifier = Modifier.alpha(if (tx.status == "UPCOMING") 0.6f else 1f),
-                )
-                if (balanceAfter != null) Text(formatMoney(balanceAfter, tx.currency), color = c.textSecondary.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
-            }
+            Text(subtitle, color = c.textSecondary, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                formatMoney(tx.amount * if (sign == 0) 1 else sign, tx.currency, signed = sign > 0),
+                color = if (sign > 0) c.income else c.textPrimary,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                modifier = Modifier.alpha(if (tx.status == "UPCOMING") 0.6f else 1f),
+            )
+            if (balanceAfter != null) Text(formatMoney(balanceAfter, tx.currency), color = c.textSecondary.copy(alpha = 0.85f), fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
         }
     }
 }

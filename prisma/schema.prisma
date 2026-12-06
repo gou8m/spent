@@ -42,6 +42,9 @@ model User {
   lastBackupFilename   String?
   dateOfBirth          DateTime? @db.Date // asked at sign-up (Spent is 18+) and used for the birthday wish
   phone                String? // optional
+  deletionRequestedAt  DateTime? // set when the person asks to delete the account; the data is kept until deletionDueAt
+  deletionDueAt        DateTime? // 30 days after the request (now, for "Delete now"); a daily job removes the account then
+  deletionReminderAt   DateTime? // when the 7-days-left email went out, so it is sent once
   lastBirthdayWishYear Int? // the year a birthday email was last sent, so it goes out once
   dobChangeCount       Int       @default(0) // times the birthday was changed after first being set; only one change is allowed
   createdAt            DateTime  @default(now())
@@ -64,6 +67,8 @@ model User {
   emailVerificationTokens EmailVerificationToken[]
   passwordResetTokens     PasswordResetToken[]
   emailChangeTokens       EmailChangeToken[]
+
+  @@index([deletionDueAt])
 }
 
 // A signed-in mobile app install. The app holds a long-lived refresh token (only its hash is stored

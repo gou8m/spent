@@ -1,5 +1,13 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.spoken
+import app.spent.ui.components.readyToOpen
+import app.spent.data.EXTRA_CATEGORIES
+import app.spent.ui.components.closeSheet
+import app.spent.ui.components.card
+import app.spent.ui.components.RetryNote
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -120,9 +128,14 @@ fun CategoriesScreen(container: AppContainer, onSeeAll: ((Category) -> Unit)? = 
     fun archive(cat: Category, archive: Boolean) = run(cat, if (archive) "\"${cat.name}\" archived" else "\"${cat.name}\" restored") { container.repo.act("setCategoryArchivedAction", cat.id, archive) }
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        item(key = "head") { BackHeader("Categories", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) { SquareIconButton("plus", "New category", { adding = true }, filled = true) } }
+        item(key = "head") { BackHeader("Edit categories", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) { SquareIconButton("plus", "New category", { adding = true }, filled = true) } }
         item(key = "type") { Segmented(listOf("EXPENSE" to "Expense", "INCOME" to "Income"), type, { type = it }, Modifier.padding(horizontal = 20.dp)) }
-        if (data == null) {
+        if (state.stale) {
+            item(key = "stale") { StaleBanner(state.offline, state.refreshing, { container.repo.categories.refresh() }, Modifier.padding(horizontal = 20.dp)) }
+        }
+        if (state.failed) {
+            item(key = "failed") { LoadFailed(state.error, { container.repo.categories.refresh() }) }
+        } else if (data == null) {
             items(5, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(76.dp)) }
         } else {
             val ofType = data.categories.filter { it.type == type }.sortedWith(compareBy({ it.sortOrder }, { it.name }))
@@ -130,7 +143,6 @@ fun CategoriesScreen(container: AppContainer, onSeeAll: ((Category) -> Unit)? = 
             val archived = ofType.filter { it.isArchived }
             val topLevel = active.filter { it.parentId == null }
             val children = active.filter { it.parentId != null }.groupBy { it.parentId }
-            fun total(cat: Category): Long = (data.monthTotals[cat.id] ?: 0L) + (children[cat.id] ?: emptyList()).sumOf { data.monthTotals[it.id] ?: 0L }
             if (active.isEmpty()) {
                 item(key = "empty") { EmptyState("tags", "No categories yet", "Add a category to start organizing your transactions.") }
             } else {
@@ -139,14 +151,14 @@ fun CategoriesScreen(container: AppContainer, onSeeAll: ((Category) -> Unit)? = 
                         topLevel.forEach { cat ->
                             val kids = children[cat.id] ?: emptyList()
                             val open = cat.id in expanded
-                            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).animateContentSize()) {
+                            Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).animateContentSize()) {
                                 Row(Modifier.padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Row(Modifier.weight(1f).pressable({ detail = cat }, scaleTo = 0.99f).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        IconChip(cat.icon, cat.color, size = 52.dp, flat = true)
+                                        IconChip(cat.icon, cat.color, size = 52.dp)
                                         Column(Modifier.weight(1f)) {
                                             Text(cat.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             val summary = if (kids.isEmpty()) "No subcategories" else "${kids.size} ${if (kids.size == 1) "subcategory" else "subcategories"}"
-                                            Text("$summary · ${formatMoney(total(cat), currency, 0)} this month", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
+                                            Text(summary, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(top = 2.dp))
                                         }
                                     }
                                     if (kids.isNotEmpty()) {
@@ -167,12 +179,11 @@ fun CategoriesScreen(container: AppContainer, onSeeAll: ((Category) -> Unit)? = 
                                 if (open) {
                                     Column(Modifier.padding(start = 76.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         kids.forEach { kid ->
-                                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.surface3).padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                                 Row(Modifier.weight(1f).pressable({ detail = kid }, scaleTo = 0.99f).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                                    IconChip(kid.icon, kid.color, size = 32.dp, flat = true)
+                                                    IconChip(kid.icon, kid.color, size = 32.dp)
                                                     Column(Modifier.weight(1f)) {
                                                         Text(kid.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                                        Text("${formatMoney(data.monthTotals[kid.id] ?: 0L, currency, 0)} this month", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
                                                     }
                                                 }
                                                 CategoryMenu(
@@ -213,10 +224,10 @@ fun CategoriesScreen(container: AppContainer, onSeeAll: ((Category) -> Unit)? = 
                     }
                     if (showArchived) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         archived.forEach { cat ->
-                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                IconChip(cat.icon, cat.color, size = 40.dp, flat = true)
+                            Row(Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                IconChip(cat.icon, cat.color, size = 40.dp)
                                 Text(cat.name, color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                Row(Modifier.height(36.dp).clip(CircleShape).background(c.surface).pressable({ archive(cat, false) }, scaleTo = 0.95f).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(Modifier.height(36.dp).clip(CircleShape).background(c.surface3).pressable({ archive(cat, false) }, scaleTo = 0.95f).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     LucideIcon("archive-restore", size = 14.dp, tint = c.accentHover, strokeWidth = 2.25f)
                                     Text("Restore", color = c.accentHover, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -248,7 +259,7 @@ fun CategoriesScreen(container: AppContainer, onSeeAll: ((Category) -> Unit)? = 
         )
     }
     merging?.let { src -> MergeCategorySheet(container, src, all, onClose = { merging = null }) }
-    if (suggesting) SuggestedCategoriesSheet(container, type, onClose = { suggesting = false })
+    if (suggesting) SuggestedCategoriesSheet(container, type, all, onClose = { suggesting = false })
     deleting?.let { cat ->
         ConfirmDialog(
             "Delete \"${cat.name}\"?",
@@ -277,7 +288,7 @@ private fun CategoryMenu(cat: Category, siblings: List<Category>, busy: Boolean,
     var open by remember { mutableStateOf(false) }
     val index = siblings.indexOfFirst { it.id == cat.id }
     Box {
-        Box(Modifier.size(36.dp).clip(CircleShape).pressable({ if (!busy) open = true }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon(if (busy) "loader-circle" else "ellipsis", size = 18.dp, tint = c.textSecondary) }
+        Box(Modifier.spoken("More options").size(36.dp).clip(CircleShape).pressable({ if (!busy) open = true }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon(if (busy) "loader-circle" else "ellipsis", size = 18.dp, tint = c.textSecondary) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.surface) {
             DropdownMenuItem(text = { Text("Edit", color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("pencil", size = 14.dp, tint = c.textPrimary) }, onClick = { open = false; onEdit() })
             if (index > 0) DropdownMenuItem(text = { Text("Move up", color = c.textPrimary, fontWeight = FontWeight.SemiBold) }, leadingIcon = { LucideIcon("arrow-up", size = 14.dp, tint = c.textPrimary) }, onClick = { open = false; onMove("up") })
@@ -329,7 +340,7 @@ private fun CategoryFormSheet(container: AppContainer, editing: Category?, defau
                 error = problem
             } else {
                 toast(context, if (editing != null) "Category updated" else "Category added")
-                onSaved()
+                closeSheet(onSaved)
             }
         }
     }
@@ -390,11 +401,14 @@ internal fun CategoryDetailSheet(
     onMerge: () -> Unit,
     onToggleArchive: () -> Unit,
     onSeeAll: (() -> Unit)?,
+    /** Off where the sheet only reports spending; changes are made under "Edit categories". */
+    showActions: Boolean = true,
 ) {
     val c = Spent.colors
     var insights by remember { mutableStateOf<Insights?>(null) }
     var failed by remember { mutableStateOf(false) }
-    LaunchedEffect(category.id) {
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(category.id, attempt) {
         insights = null
         failed = false
         val parsed = runCatching {
@@ -418,10 +432,11 @@ internal fun CategoryDetailSheet(
     val ins = insights
     val delta = if (ins != null && ins.lastMonth > 0) Math.round((ins.thisMonth - ins.lastMonth).toDouble() / ins.lastMonth * 100).toInt() else null
     val deltaGood = delta?.let { if (isExpense) it <= 0 else it >= 0 }
-    val chart5 = if (c.isDark) androidx.compose.ui.graphics.Color(0xFF5A6E60) else androidx.compose.ui.graphics.Color(0xFFB9C8BC)
+    val chart5 = c.accentBorder
 
+    if (!readyToOpen(ins != null || failed)) return
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.9f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().animateContentSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 IconChip(category.icon, category.color, size = 52.dp)
                 Column(Modifier.weight(1f)) {
@@ -435,13 +450,13 @@ internal fun CategoryDetailSheet(
             }
 
             if (failed) {
-                Text("Could not load this category's numbers. Try again in a moment.", color = c.expense, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.expenseSubtle).padding(horizontal = 16.dp, vertical = 12.dp))
+                RetryNote("Couldn't load this category's numbers.", { failed = false; attempt++ })
             } else if (ins == null) {
                 Skeleton(Modifier.fillMaxWidth().height(96.dp))
                 Skeleton(Modifier.fillMaxWidth().height(128.dp))
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Column(Modifier.weight(1f).card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text("This month", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                         Text(formatMoney(ins.thisMonth, ins.currency, 0), color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, modifier = Modifier.padding(top = 4.dp))
                         if (delta != null) {
@@ -455,13 +470,13 @@ internal fun CategoryDetailSheet(
                             )
                         }
                     }
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Column(Modifier.weight(1f).card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text("Last month", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                         Text(formatMoney(ins.lastMonth, ins.currency, 0), color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
 
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) {
                     Text("Last 6 months", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     val maxMonth = maxOf(1L, ins.months.maxOfOrNull { it.second } ?: 1L)
                     Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
@@ -479,7 +494,7 @@ internal fun CategoryDetailSheet(
                 }
 
                 if (ins.budgets.isNotEmpty()) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text("Budgets covering this", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             ins.budgets.forEach { b ->
@@ -507,11 +522,11 @@ internal fun CategoryDetailSheet(
                         }
                     }
                     if (ins.recent.isEmpty()) {
-                        Text("No transactions in this category yet.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 20.dp))
+                        Text("No transactions in this category yet.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 20.dp))
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             ins.recent.forEach { t ->
-                                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Column(Modifier.weight(1f)) {
                                         Text(t.title, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text("${t.date.dateShort()} · ${t.account}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
@@ -528,12 +543,12 @@ internal fun CategoryDetailSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel("Subcategories")
                     ChipFlow {
-                        kids.forEach { s -> Text(s.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(CircleShape).background(c.surface2).padding(horizontal = 14.dp, vertical = 8.dp)) }
+                        kids.forEach { s -> Text(s.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.card(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp)) }
                     }
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (showActions) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PrimaryButton("Edit", onEdit, Modifier.weight(1f), icon = "pencil")
                 SecondaryButton("Merge", onMerge, Modifier.weight(1f), icon = "git-merge")
                 SecondaryButton(if (category.isArchived) "Restore" else "Archive", onToggleArchive, Modifier.weight(1f), icon = if (category.isArchived) "archive-restore" else "archive")
@@ -584,7 +599,7 @@ private fun MergeCategorySheet(container: AppContainer, source: Category, all: L
                     } else {
                         val moved = raw?.long("moved") ?: 0L
                         toast(context, "Merged \"${source.name}\" into \"${target?.name}\"" + if (moved > 0) " ($moved transaction${if (moved == 1L) "" else "s"} moved)" else "")
-                        onClose()
+                        closeSheet(onClose)
                     }
                 }
             },
@@ -599,28 +614,38 @@ private class Suggested(val key: String, val type: String, val name: String, val
 
 /** The standard categories the person does not have yet (web suggested-categories-sheet.tsx). */
 @Composable
-private fun SuggestedCategoriesSheet(container: AppContainer, type: String, onClose: () -> Unit) {
+private fun SuggestedCategoriesSheet(container: AppContainer, type: String, all: List<Category>, onClose: () -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     var items by remember { mutableStateOf<List<Suggested>?>(null) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var adding by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
+    var attempt by remember { mutableStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(attempt) {
         items = runCatching {
             (container.api.query("suggestedCategories") as JsonArray).map { (it as JsonObject).let { o -> Suggested(o.str("key") ?: "", o.str("type") ?: "", o.str("name") ?: "", o.str("parent")) } }
-        }.getOrNull() ?: emptyList()
+        }.getOrNull()
+        failed = items == null
     }
-    val visible = items.orEmpty().filter { it.type == type }
+    // The account's standard set, then the app's own extras that the person does not have (archived ones count).
+    val extras = EXTRA_CATEGORIES.filter { e -> all.none { it.type == e.type && it.name.equals(e.name, ignoreCase = true) } }
+        .filter { e -> items.orEmpty().none { it.type == e.type && it.name.equals(e.name, ignoreCase = true) } }
+    val offered = items?.let { it + extras.map { e -> Suggested("app:${e.type}:${e.name}", e.type, e.name, e.parent) } }
+    val visible = offered.orEmpty().filter { it.type == type }
     val groups = listOf("Main categories" to visible.filter { it.parent == null }, "Subcategories" to visible.filter { it.parent != null }).filter { it.second.isNotEmpty() }
     val chosen = visible.filter { it.key in selected }
 
+    if (!readyToOpen(items != null || failed)) return
     DetailSheet("Suggested categories", onClose) {
         Text("Standard ${if (type == "EXPENSE") "expense" else "income"} categories you do not have yet. Tap the ones you want.", color = c.textSecondary, fontSize = 14.sp, lineHeight = 19.sp)
-        if (items == null) {
+        if (items == null && failed) {
+            RetryNote("Couldn't load the suggestions.", { failed = false; attempt++ })
+        } else if (items == null) {
             Skeleton(Modifier.fillMaxWidth().height(128.dp))
         } else if (visible.isEmpty()) {
-            Text("You already have every suggested category.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 24.dp))
+            Text("You already have every suggested category.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 24.dp))
         } else {
             groups.forEach { (label, list) ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -638,15 +663,36 @@ private fun SuggestedCategoriesSheet(container: AppContainer, type: String, onCl
             {
                 adding = true
                 scope.launch {
-                    val raw = runCatching { container.repo.actRaw("addSuggestedCategoriesAction", chosen.map { it.key }) }.getOrNull() as? JsonObject
+                    val own = chosen.filter { it.key.startsWith("app:") }
+                    val standard = chosen - own.toSet()
+                    var n = 0L
+                    var err: String? = null
+                    if (standard.isNotEmpty()) {
+                        val raw = runCatching { container.repo.actRaw("addSuggestedCategoriesAction", standard.map { it.key }) }.getOrNull() as? JsonObject
+                        if (raw == null) err = "Couldn't add the categories. Check your connection." else err = raw.str("error")
+                        n += raw?.long("added") ?: 0L
+                    }
+                    for (s in own) {
+                        if (err != null) break
+                        val extra = EXTRA_CATEGORIES.first { it.type == s.type && it.name == s.name }
+                        val parent = all.firstOrNull { !it.isArchived && it.type == extra.type && it.parentId == null && it.name.equals(extra.parent, ignoreCase = true) }
+                        val payload = buildMap<String, Any?> {
+                            put("name", extra.name)
+                            put("type", extra.type)
+                            put("icon", extra.icon)
+                            put("color", extra.color)
+                            if (parent != null) put("parentId", parent.id)
+                        }
+                        err = container.repo.act("createCategoryAction", payload)
+                        if (err == null) n++
+                    }
                     adding = false
-                    val err = raw?.str("error")
-                    if (err != null) {
-                        toast(context, err)
+                    val problem = err
+                    if (problem != null) {
+                        toast(context, problem)
                     } else {
-                        val n = raw?.long("added") ?: 0L
                         toast(context, "Added $n categor${if (n == 1L) "y" else "ies"}")
-                        onClose()
+                        closeSheet(onClose)
                     }
                 }
             },

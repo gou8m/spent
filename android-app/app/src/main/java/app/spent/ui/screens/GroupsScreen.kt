@@ -1,5 +1,12 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.closeSheet
+import app.spent.ui.components.HeroStats
+import androidx.compose.animation.animateContentSize
+import app.spent.ui.components.card
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -89,7 +96,7 @@ import app.spent.ui.components.SquareIconButton
 import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.pressable
 import app.spent.ui.components.sanitizeAmount
-import app.spent.ui.theme.PlusJakarta
+import app.spent.ui.theme.Inter
 import app.spent.ui.theme.Spent
 import app.spent.ui.theme.fadeUpOnAppear
 import kotlinx.coroutines.launch
@@ -141,11 +148,14 @@ fun GroupsListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
     var error by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     val currency = container.userCurrency()
+    var offline by remember { mutableStateOf(false) }
+    var attempt by remember { mutableIntStateOf(0) }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(attempt, tick) {
         loadCatching { container.api.queryGroups() }
             .onSuccess { groups = it; error = null }
-            .onFailure { if (groups == null) error = it.friendlyMessage() }
+            .onFailure { error = it.friendlyMessage(); offline = (it as? app.spent.core.ApiException)?.isNetwork == true }
     }
 
     val all = groups ?: emptyList()
@@ -163,10 +173,13 @@ fun GroupsListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
                 PartyTabs("groups", onView, Modifier.padding(horizontal = 20.dp))
             }
         }
+        if (groups != null && error != null) {
+            item(key = "stale") { StaleBanner(offline, false, { attempt++ }, Modifier.padding(horizontal = 20.dp)) }
+        }
         if (groups == null && error == null) {
             items(4, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(80.dp)) }
         } else if (groups == null) {
-            item(key = "err") { EmptyState("circle-alert", "Couldn't load", error.orEmpty()) }
+            item(key = "err") { LoadFailed(error, { error = null; attempt++ }) }
         } else if (all.isEmpty()) {
             item(key = "empty") {
                 EmptyState("users", "No groups yet", "Split a trip, a flat or a dinner. Only names are needed.") {
@@ -195,7 +208,7 @@ fun GroupsListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2), contentAlignment = Alignment.Center) { LucideIcon("plus", size = 22.dp, tint = c.accentHover, strokeWidth = 2.25f) }
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("plus", size = 22.dp, tint = c.accentHover, strokeWidth = 2.25f) }
                     Column {
                         Text("New group", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                         Text("Names only. Nobody has to install anything.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
@@ -264,7 +277,7 @@ private fun NewGroupSheet(container: AppContainer, currency: String, onClose: ()
             SectionLabel("Who is in it")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PillField(null, person, { person = it }, Modifier.weight(1f), placeholder = "Add a name", onImeAction = { addPerson() })
-                Box(Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable({ addPerson() }, scaleTo = 0.92f), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(52.dp).card(RoundedCornerShape(18.dp)).pressable({ addPerson() }, scaleTo = 0.92f), contentAlignment = Alignment.Center) {
                     LucideIcon("plus", size = 18.dp, tint = c.textPrimary, strokeWidth = 2.25f)
                 }
             }
@@ -274,12 +287,12 @@ private fun NewGroupSheet(container: AppContainer, currency: String, onClose: ()
                 }
                 people.forEach { p ->
                     Row(
-                        Modifier.height(36.dp).clip(CircleShape).background(c.surface2).padding(start = 14.dp, end = 8.dp),
+                        Modifier.height(36.dp).card(CircleShape).padding(start = 14.dp, end = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(p, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Box(Modifier.size(24.dp).clip(CircleShape).background(c.surface).pressable({ people = people.filter { it != p } }, scaleTo = 0.9f), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(24.dp).clip(CircleShape).background(c.surface3).pressable({ people = people.filter { it != p } }, scaleTo = 0.9f), contentAlignment = Alignment.Center) {
                             LucideIcon("x", size = 13.dp, tint = c.textSecondary, strokeWidth = 2.5f)
                         }
                     }
@@ -313,11 +326,13 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
     var removeSettlement by remember { mutableStateOf<GroupSettlement?>(null) }
     var busy by remember { mutableStateOf(false) }
     val boot = bootstrapData(container)
+    var offline by remember { mutableStateOf(false) }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
 
-    LaunchedEffect(version) {
+    LaunchedEffect(version, tick) {
         loadCatching { container.api.queryGroup(groupId) }
             .onSuccess { group = it; missing = it == null; error = null }
-            .onFailure { if (group == null) error = it.friendlyMessage() }
+            .onFailure { error = it.friendlyMessage(); offline = (it as? app.spent.core.ApiException)?.isNetwork == true }
     }
 
     val g = group
@@ -325,7 +340,7 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
         Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding().padding(top = 20.dp)) {
             BackHeader(if (missing) "Group not found" else "", onBack)
             if (missing) EmptyState("users", "Group not found", "This group does not exist any more.")
-            else if (error != null) EmptyState("circle-alert", "Couldn't load", error.orEmpty())
+            else if (error != null) LoadFailed(error, { error = null; version++ })
             else Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Skeleton(Modifier.fillMaxWidth().height(120.dp))
                 Skeleton(Modifier.fillMaxWidth().height(60.dp))
@@ -353,6 +368,7 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
         item(key = "head") {
             BackHeader(g.name, onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) { SquareIconButton("ellipsis", "Group options", { manage = true }) }
         }
+        if (error != null) item(key = "stale") { StaleBanner(offline, false, { version++ }, Modifier.padding(horizontal = 20.dp)) }
         item(key = "hero") {
             Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(horizontal = 24.dp, vertical = 20.dp)) {
                 Text(
@@ -363,10 +379,7 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
                     formatMoney(kotlin.math.abs(net), cur),
                     color = c.heroText, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp, modifier = Modifier.padding(top = 4.dp),
                 )
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HeroStat("Group spent", formatMoney(g.totalSpent, cur, 0), Modifier.weight(1f))
-                    HeroStat("Your share", formatMoney(yourShareTotal, cur, 0), Modifier.weight(1f))
-                }
+                HeroStats("Group spent" to formatMoney(g.totalSpent, cur, 0), "Your share" to formatMoney(yourShareTotal, cur, 0), modifier = Modifier.padding(top = 12.dp))
             }
         }
         item(key = "actions") {
@@ -380,7 +393,7 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
                     Text(
                         "This group is archived. Restore it from the menu to add to it.",
                         color = c.textSecondary, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
                     )
                 }
             }
@@ -405,7 +418,7 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("hand-coins", size = 20.dp, tint = c.accentHover) }
+                                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("hand-coins", size = 20.dp, tint = c.accentHover) }
                                     Column(Modifier.weight(1f)) {
                                         Text("${s.fromName} paid ${s.toName}", color = c.textPrimary, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         Text(s.date.dateLong() + if (!s.note.isNullOrBlank()) " · ${s.note}" else "", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
@@ -420,7 +433,7 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
         } else {
             item(key = "balances") {
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2)) {
+                    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp))) {
                         active.forEachIndexed { i, m ->
                             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
                             Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -440,7 +453,7 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 g.transfers.forEach { t ->
                                     Row(
-                                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp),
+                                        Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
@@ -454,7 +467,7 @@ fun GroupDetailScreen(container: AppContainer, groupId: String, onBack: () -> Un
                                         }
                                         if (!g.archived) {
                                             Box(
-                                                Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface).pressable({ prefill = SettlePrefill(t.from, t.to, t.amount); settleOpen = true }, scaleTo = 0.95f).padding(horizontal = 16.dp),
+                                                Modifier.height(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3).pressable({ prefill = SettlePrefill(t.from, t.to, t.amount); settleOpen = true }, scaleTo = 0.95f).padding(horizontal = 16.dp),
                                                 contentAlignment = Alignment.Center,
                                             ) { Text("Record", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                                         }
@@ -507,7 +520,7 @@ private fun ExpenseCard(expense: GroupExpense, currency: String, onOpen: () -> U
     val n = expense.yourNet
     SurfaceCard(Modifier.fillMaxWidth(), onClick = onOpen, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("receipt", size = 20.dp, tint = c.accentHover) }
+            Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("receipt", size = 20.dp, tint = c.accentHover) }
             Column(Modifier.weight(1f)) {
                 Text(expense.title, color = c.textPrimary, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text("${expense.paidByName} paid ${formatMoney(expense.total, currency)} · ${expense.date.dateShort()}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -529,7 +542,7 @@ private fun ExpenseCard(expense: GroupExpense, currency: String, onOpen: () -> U
 private fun CenterChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = Spent.colors
     Box(
-        modifier.height(40.dp).clip(CircleShape).background(if (selected) c.accentSubtle else c.surface2)
+        modifier.height(40.dp).card(CircleShape, if (selected) c.accentSubtle else c.surface2)
             .border(2.dp, if (selected) c.accent else Color.Transparent, CircleShape).pressable(onClick).padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center,
     ) { Text(label, color = if (selected) c.accentHover else c.textPrimary, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1) }
@@ -556,7 +569,6 @@ internal fun ExpenseSheet(
     onDone: () -> Unit,
     fromTransaction: FromTransaction? = null,
     sheet: Boolean = true,
-    formHeight: androidx.compose.ui.unit.Dp = 700.dp,
     headerExtra: @Composable () -> Unit = {},
 ) {
     val c = Spent.colors
@@ -678,15 +690,15 @@ internal fun ExpenseSheet(
                 error = problemText
             } else {
                 toast(context, if (editing) "Expense updated" else if (fromTransaction != null) "Split with ${group.name}" else "Expense added")
-                onClose()
+                closeSheet(onClose)
                 onDone()
             }
         }
     }
 
     val body: @Composable () -> Unit = {
-        Column(Modifier.fillMaxWidth().height(formHeight)) {
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().animateContentSize()) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 SheetTitleRow(if (editing) "Edit expense" else if (fromTransaction != null) "Split with a group" else "Add expense", onClose)
                 headerExtra()
                 PillField("What was it for", title, { title = it }, placeholder = "e.g. Dinner")
@@ -708,27 +720,27 @@ internal fun ExpenseSheet(
                         SPLIT_TYPES.forEach { (value, label) -> CenterChip(label, type == value, { chooseType(value) }, Modifier.weight(1f)) }
                     }
                 }
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2)) {
+                Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp))) {
                     active.forEachIndexed { i, m ->
                         val on = m.id in included
                         val owed = owedBy[m.id]
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(
-                                Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.accent else c.surface)
+                                Modifier.size(24.dp).clip(RoundedCornerShape(8.dp)).background(if (on) c.accent else c.surface3)
                                     .border(2.dp, if (on) c.accent else c.borderStrong, RoundedCornerShape(8.dp)).pressable({ toggle(m.id) }, scaleTo = 0.9f),
                                 contentAlignment = Alignment.Center,
                             ) { if (on) LucideIcon("check", size = 14.dp, tint = c.textOnAccent, strokeWidth = 3f) }
                             Text(m.name, color = if (on) c.textPrimary else c.textSecondary, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (on && type != "EQUAL") {
                                 val text = values[m.id] ?: ""
-                                Box(Modifier.width(96.dp).height(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) {
+                                Box(Modifier.width(96.dp).height(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3).padding(horizontal = 12.dp), contentAlignment = Alignment.CenterEnd) {
                                     if (text.isEmpty()) Text(if (type == "EXACT") "0.00" else if (type == "PERCENT") "%" else "1", color = c.textSecondary.copy(alpha = 0.7f), fontSize = 14.sp, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth())
                                     BasicTextField(
                                         value = text,
                                         onValueChange = { values[m.id] = it.filter { ch -> ch.isDigit() || ch == '.' } },
                                         singleLine = true,
-                                        textStyle = TextStyle(color = c.textPrimary, fontSize = 14.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End),
+                                        textStyle = TextStyle(color = c.textPrimary, fontSize = 14.sp, fontFamily = Inter, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End),
                                         cursorBrush = SolidColor(c.accent),
                                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                         modifier = Modifier.fillMaxWidth(),
@@ -744,9 +756,9 @@ internal fun ExpenseSheet(
                 if (hint != null) Text(hint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 0.dp))
 
                 if (!editing && fromTransaction == null && matching.isNotEmpty() && youPay) {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp)) {
+                    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("wallet", size = 20.dp, tint = c.accentHover) }
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("wallet", size = 20.dp, tint = c.accentHover) }
                             Column(Modifier.weight(1f)) {
                                 Text("Take it from my account", color = c.textPrimary, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold)
                                 Text("Only your share counts as spending.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium)
@@ -763,7 +775,7 @@ internal fun ExpenseSheet(
                 }
                 if (linked) {
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -778,7 +790,7 @@ internal fun ExpenseSheet(
                 if (error != null) Text(error.orEmpty(), color = c.expense, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (editing) {
-                        Box(Modifier.size(width = 56.dp, height = 52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable({ confirmDelete = true }, scaleTo = 0.94f), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(width = 56.dp, height = 52.dp).card(RoundedCornerShape(18.dp)).pressable({ confirmDelete = true }, scaleTo = 0.94f), contentAlignment = Alignment.Center) {
                             LucideIcon("trash-2", size = 18.dp, tint = c.textPrimary)
                         }
                     }
@@ -807,7 +819,7 @@ internal fun ExpenseSheet(
                         toast(context, p)
                     } else {
                         toast(context, "Expense deleted")
-                        onClose()
+                        closeSheet(onClose)
                         onDone()
                     }
                 }
@@ -868,7 +880,7 @@ private fun SettleSheet(container: AppContainer, group: GroupDetail, prefill: Se
                     error = problem
                 } else {
                     toast(context, "Payment recorded")
-                    onClose()
+                    closeSheet(onClose)
                     onDone()
                 }
             }
@@ -928,7 +940,7 @@ private fun ManageSheet(container: AppContainer, group: GroupDetail, onClose: ()
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("People")
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2)) {
+                Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp))) {
                     group.members.filter { !it.removed }.forEachIndexed { i, m ->
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
                         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -936,7 +948,7 @@ private fun ManageSheet(container: AppContainer, group: GroupDetail, onClose: ()
                             Text(m.name, color = c.textPrimary, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             if (!m.isYou) {
                                 Box(
-                                    Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable({ run({ container.repo.act("removeMemberAction", group.id, m.id) }, "${m.name} removed") }, enabled = !busy, scaleTo = 0.92f),
+                                    Modifier.size(36.dp).clip(CircleShape).background(c.surface3).pressable({ run({ container.repo.act("removeMemberAction", group.id, m.id) }, "${m.name} removed") }, enabled = !busy, scaleTo = 0.92f),
                                     contentAlignment = Alignment.Center,
                                 ) { LucideIcon("user-minus", size = 16.dp, tint = c.textSecondary) }
                             }
@@ -949,7 +961,7 @@ private fun ManageSheet(container: AppContainer, group: GroupDetail, onClose: ()
                         onImeAction = { if (person.isNotBlank() && !busy) run({ container.repo.act("addMemberAction", group.id, person) }, "Added") { person = "" } },
                     )
                     Box(
-                        Modifier.size(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).alpha(if (busy || person.isBlank()) 0.5f else 1f)
+                        Modifier.size(52.dp).card(RoundedCornerShape(18.dp)).alpha(if (busy || person.isBlank()) 0.5f else 1f)
                             .pressable({ run({ container.repo.act("addMemberAction", group.id, person) }, "Added") { person = "" } }, enabled = !busy && person.isNotBlank(), scaleTo = 0.92f),
                         contentAlignment = Alignment.Center,
                     ) { LucideIcon("user-plus", size = 18.dp, tint = c.textPrimary) }
@@ -959,7 +971,7 @@ private fun ManageSheet(container: AppContainer, group: GroupDetail, onClose: ()
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton(
                     if (group.archived) "Restore" else "Archive",
-                    { run({ container.repo.act("setGroupArchivedAction", group.id, !group.archived) }, if (group.archived) "Group restored" else "Group archived") { onClose() } },
+                    { run({ container.repo.act("setGroupArchivedAction", group.id, !group.archived) }, if (group.archived) "Group restored" else "Group archived") { closeSheet(onClose) } },
                     Modifier.weight(1f), icon = if (group.archived) "archive-restore" else "archive", enabled = !busy,
                 )
                 SecondaryButton("Delete", { confirmDelete = true }, Modifier.weight(1f), icon = "trash-2", enabled = !busy)

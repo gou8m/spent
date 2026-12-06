@@ -7,6 +7,10 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Push notifications need google-services.json (from the Firebase console, not committed). Without it the app
+// still builds and runs; it just receives no push messages.
+if (file("google-services.json").exists()) apply(plugin = libs.plugins.google.services.get().pluginId)
+
 // The website's Google "Web client ID" (the same one as AUTH_GOOGLE_ID on the server). It is public, not a secret.
 // Put googleWebClientId=... in android-app/local.properties (or gradle.properties). Without it the Google button is hidden.
 val localProps = Properties().apply {
@@ -31,8 +35,8 @@ android {
         applicationId = "in.spentonline.app"
         minSdk = 31
         targetSdk = 36
-        versionCode = 100
-        versionName = "4.0.0"
+        versionCode = 109
+        versionName = "4.2.1"
         vectorDrawables.useSupportLibrary = true
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }
@@ -73,6 +77,11 @@ android {
         buildConfig = true
     }
 
+    lint {
+        // Only for passkeys and saved passwords. The app signs in with a Google ID token and uses neither.
+        disable += "CredManMissingDal"
+    }
+
     packaging { resources.excludes += "/META-INF/{AL2.0,LGPL2.1}" }
 
     testOptions {
@@ -88,6 +97,8 @@ android {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
+    // Installs the baseline profile (src/main/baseline-prof.txt) on the phone the first time the app runs.
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -99,9 +110,12 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
     implementation(libs.okhttp)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play)
     implementation(libs.googleid)
+    implementation(libs.play.services.auth)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.biometric)

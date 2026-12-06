@@ -61,8 +61,60 @@ class Prefs(context: Context) {
         store.edit().putBoolean("phoneAlerts", on).apply()
     }
 
+    /** The folder allowed for backup files, and when it was last asked about (see data/FolderAsk.kt). */
+    var backupFolder: String?
+        get() = store.getString("backupFolder", null)
+        set(v) = store.edit().putString("backupFolder", v).apply()
+    var folderAsked: Boolean
+        get() = store.getBoolean("folderAsked", false)
+        set(v) = store.edit().putBoolean("folderAsked", v).apply()
+    var folderReminderMonth: String?
+        get() = store.getString("folderReminderMonth", null)
+        set(v) = store.edit().putString("folderReminderMonth", v).apply()
+
+    /** The push address the server has for this phone, and whose it is; null when not registered. */
+    var pushToken: String?
+        get() = store.getString("pushToken", null)
+        set(v) = store.edit().putString("pushToken", v).apply()
+    var pushUserId: String?
+        get() = store.getString("pushUserId", null)
+        set(v) = store.edit().putString("pushUserId", v).apply()
+
     /** Ids of alerts already posted to the phone, so each is shown once. */
     var postedAlertIds: Set<String>
         get() = store.getStringSet("postedAlertIds", emptySet()) ?: emptySet()
         set(v) = store.edit().putStringSet("postedAlertIds", v.toSet()).apply()
+
+    /** Google Drive backup: "off", "daily", "weekly" or "monthly". It is only on once the person has allowed Drive. */
+    var driveFrequency: String
+        get() = store.getString("driveFrequency", "off") ?: "off"
+        set(v) = store.edit().putString("driveFrequency", v).apply()
+
+    /** Whose Drive folder this is, so another Spent account on the same phone never writes into it. */
+    var driveUserId: String?
+        get() = store.getString("driveUserId", null)
+        set(v) = store.edit().putString("driveUserId", v).apply()
+
+    var driveFolderId: String?
+        get() = store.getString("driveFolderId", null)
+        set(v) = store.edit().putString("driveFolderId", v).apply()
+
+    /** When backing up to Drive began (epoch day); weekly and monthly copies are only named for days after it. */
+    var driveSinceDay: Long
+        get() = store.getLong("driveSinceDay", 0L)
+        set(v) = store.edit().putLong("driveSinceDay", v).apply()
+
+    var driveLastAt: Long
+        get() = store.getLong("driveLastAt", 0L)
+        set(v) = store.edit().putLong("driveLastAt", v).apply()
+
+    /** Why the last Drive backup failed, or null. */
+    var driveLastError: String?
+        get() = store.getString("driveLastError", null)
+        set(v) = store.edit().putString("driveLastError", v).apply()
+
+    /** True when Google no longer lets Spent use Drive (access removed): the screen offers to allow it again. */
+    var driveNeedsAccess: Boolean
+        get() = store.getBoolean("driveNeedsAccess", false)
+        set(v) = store.edit().putBoolean("driveNeedsAccess", v).apply()
 }

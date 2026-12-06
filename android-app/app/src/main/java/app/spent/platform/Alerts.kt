@@ -23,9 +23,9 @@ import app.spent.data.Bootstrap
 import java.util.concurrent.TimeUnit
 
 /**
- * Phone notifications for the same alerts the website shows (bills, budgets, goals, loans, holidays). There is no
- * push service: a background job asks the server every few hours and posts each new, unread alert once. The
- * server already leaves out the kinds the person turned off in Preferences.
+ * Phone notifications for the in-app alerts (bills, budgets, goals, loans, holidays). [Push] delivers them as they
+ * happen; this background job also asks the server every few hours, for phones where push does not arrive, and posts
+ * each new, unread alert once. The server already leaves out the kinds the person turned off in Preferences.
  */
 object Alerts {
     const val CHANNEL = "alerts"
@@ -33,6 +33,7 @@ object Alerts {
     private const val MAX_SINGLE = 4
 
     fun schedule(context: Context) {
+        Push.sync(context)
         ensureChannel(context)
         val request = PeriodicWorkRequestBuilder<AlertsWorker>(6, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -52,8 +53,10 @@ object Alerts {
         manager.createNotificationChannel(channel)
     }
 
+    /** Android 13 asks at runtime; Android 12 (the lowest this app runs on) has notifications on unless switched off in Settings. */
     fun permissionGranted(context: Context): Boolean =
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (android.os.Build.VERSION.SDK_INT >= 33) ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        else NotificationManagerCompat.from(context).areNotificationsEnabled()
 
     /** Fetches the alerts and posts the new ones. Returns false if the server could not be reached. */
     suspend fun check(context: Context): Boolean {
@@ -73,6 +76,19 @@ object Alerts {
         container.prefs.postedAlertIds = unread.map { it.id }.toSet()
         if (fresh.isEmpty()) return true
 
+        if (fresh.size <= MAX_SINGLE) {
+            fresh.forEach {
+                val (title, text) = alertText(it.id, it.title, it.description)
+                show(context, it.id, title, text)
+            }
+        } else {
+            show(context, "summary", "${fresh.size} new alerts", "Open Spent to see them.")
+        }
+        return true
+    }
+
+    /** Posts one notification; tapping it opens the Notifications screen. The same [id] replaces itself. */
+    fun show(context: Context, id: String, title: String, text: String) {
         ensureChannel(context)
         val open = PendingIntent.getActivity(
             context,
@@ -80,9 +96,10 @@ object Alerts {
             LaunchActions.intent(context, LaunchActions.NOTIFICATIONS),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val manager = NotificationManagerCompat.from(context)
-        fun build(title: String, text: String) = NotificationCompat.Builder(context, CHANNEL)
+        val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_alert)
+            // The shade's circle behind the icon: Porcelain blue.
+            .setColor(0xFF2654F0.toInt())
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
@@ -91,15 +108,10 @@ object Alerts {
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .build()
         try {
-            if (fresh.size <= MAX_SINGLE) {
-                fresh.forEach { manager.notify(it.id.hashCode(), build(it.title, it.description)) }
-            } else {
-                manager.notify("summary".hashCode(), build("${fresh.size} new alerts", fresh.take(3).joinToString(", ") { it.title }))
-            }
+            NotificationManagerCompat.from(context).notify(id.hashCode(), notification)
         } catch (e: SecurityException) {
             // The permission was taken away between the check and the post: nothing to do.
         }
-        return true
     }
 }
 

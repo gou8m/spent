@@ -1,5 +1,7 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.readyToOpen
+import app.spent.ui.components.RetryNote
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -94,18 +96,21 @@ fun SplitFromTransactionSheet(container: AppContainer, transactionId: String, on
     var load by remember(transactionId) { mutableStateOf<SplitLoad>(SplitLoad.Loading) }
     var groupId by remember(transactionId) { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(transactionId) {
+    var attempt by remember(transactionId) { mutableStateOf(0) }
+    LaunchedEffect(transactionId, attempt) {
         val result = loadSplitContext(container, transactionId)
         load = result
         if (result is SplitLoad.Ready) groupId = result.context.groups.firstOrNull()?.id
     }
 
+    if (!readyToOpen(load != SplitLoad.Loading)) return
+    SpentSheet(onDismiss = onClose) {
     when (val state = load) {
         is SplitLoad.Ready -> {
             val context = state.context
             val group = context.groups.firstOrNull { it.id == groupId }
             if (group == null) {
-                SpentSheet(onDismiss = onClose) {
+                run {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                         SheetTitleRow("Split with a group", onClose)
                         Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -119,7 +124,7 @@ fun SplitFromTransactionSheet(container: AppContainer, transactionId: String, on
                 }
             } else {
                 // One sheet for the whole flow, so switching groups only swaps the form inside it.
-                SpentSheet(onDismiss = onClose) {
+                run {
                     key(context.transaction.id, group.id) {
                         ExpenseSheet(
                             container, group, null,
@@ -129,7 +134,6 @@ fun SplitFromTransactionSheet(container: AppContainer, transactionId: String, on
                             onDone = onDone,
                             fromTransaction = context.transaction,
                             sheet = false,
-                            formHeight = 680.dp,
                             headerExtra = {
                                 if (context.groups.size > 1) {
                                     ChipFlow { context.groups.forEach { g -> SelectChip(g.name, g.id == groupId, { groupId = g.id }) } }
@@ -140,7 +144,7 @@ fun SplitFromTransactionSheet(container: AppContainer, transactionId: String, on
                 }
             }
         }
-        else -> SpentSheet(onDismiss = onClose) {
+        else -> {
             Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                 SheetTitleRow("Split with a group", onClose)
                 Text(
@@ -148,7 +152,9 @@ fun SplitFromTransactionSheet(container: AppContainer, transactionId: String, on
                     color = c.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                 )
+                if (state is SplitLoad.Failed) RetryNote("Check your connection.", { load = SplitLoad.Loading; attempt++ })
             }
         }
+    }
     }
 }

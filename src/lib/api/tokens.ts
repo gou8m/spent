@@ -36,6 +36,20 @@ export async function verifyAccessToken(token: string): Promise<string | null> {
   }
 }
 
+/** A 15-minute pass, given after a correct sign-in to an account in its 30-day deletion hold. It only lets the person restore it or delete it now. */
+export async function signDeletionToken(userId: string): Promise<string> {
+  return new SignJWT({ typ: "deletion-hold" }).setProtectedHeader({ alg: "HS256" }).setSubject(userId).setIssuedAt().setExpirationTime("15m").sign(secret());
+}
+
+export async function verifyDeletionToken(token: string): Promise<string | null> {
+  try {
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    return payload.typ === "deletion-hold" && typeof payload.sub === "string" ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Starts a session for a device and returns its (only-ever-shown-once) refresh token. */
 export async function createSession(userId: string, deviceName?: string | null): Promise<string> {
   const refreshToken = randomBytes(32).toString("base64url");

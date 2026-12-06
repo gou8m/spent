@@ -77,3 +77,84 @@ export async function sendEmailChangeVerification(to: string, name: string, veri
 
   await send({ from: FROM_NOREPLY, to, subject: "Confirm your new email for Spent", html }, "email change link", verifyUrl);
 }
+
+/* ---- account security, backups and the 30-day deletion hold. No amounts or account details in any of them. ---- */
+
+const first = (name: string) => escapeHtml(name.split(" ")[0] || "there");
+const when = (d: Date) => d.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
+const NOT_YOU = "If this wasn't you, reset your password at once and write to us from the Contact page.";
+
+export async function sendPasswordChangedEmail(to: string, name: string, appUrl: string) {
+  const html = renderEmailLayout({
+    heading: `Hi ${first(name)}, your password was changed`,
+    bodyHtml: `<p style="margin:0;">The password for your Spent account was just changed. You will use the new one next time you sign in.</p>`,
+    footerNote: NOT_YOU,
+  });
+  await send({ from: FROM_NOREPLY, to, subject: "Your Spent password was changed", html }, "password changed email", appUrl);
+}
+
+/** Goes to the OLD address, so the real owner hears of it if someone else changed it. */
+export async function sendEmailChangedEmail(to: string, name: string, newEmail: string, appUrl: string) {
+  const html = renderEmailLayout({
+    heading: `Hi ${first(name)}, your email was changed`,
+    bodyHtml: `<p style="margin:0;">The sign-in email for your Spent account is now ${escapeHtml(newEmail)}. This address no longer signs in to Spent.</p>`,
+    footerNote: "If you did not do this, write to us from the Contact page right away.",
+  });
+  await send({ from: FROM_NOREPLY, to, subject: "Your Spent email was changed", html }, "email changed notice", appUrl);
+}
+
+export async function sendDeletionRequestedEmail(to: string, name: string, dueAt: Date, immediate: boolean) {
+  const html = renderEmailLayout({
+    heading: immediate ? `Hi ${first(name)}, your account is being deleted` : `Hi ${first(name)}, your account will be deleted on ${when(dueAt)}`,
+    bodyHtml: immediate
+      ? `<p style="margin:0;">You chose to delete your Spent account now. Everything in it is being removed and cannot be brought back.</p>`
+      : `<p style="margin:0;">We hold your data for 30 days in case you change your mind. To keep your account, open the Spent app before ${when(dueAt)}, sign in and choose <b>Restore my account</b>. After that date everything is removed for good.</p>`,
+    footerNote: immediate ? "This is the last email about this account." : "Backups you saved to your own Google Drive or phone are yours and are not touched.",
+  });
+  await send({ from: FROM_NOREPLY, to, subject: immediate ? "Your Spent account is being deleted" : "Your Spent account will be deleted", html }, "deletion request email", to);
+}
+
+export async function sendDeletionReminderEmail(to: string, name: string, dueAt: Date) {
+  const html = renderEmailLayout({
+    heading: `Hi ${first(name)}, 7 days left`,
+    bodyHtml: `<p style="margin:0;">Your Spent account will be deleted on ${when(dueAt)}. To keep it, open the app, sign in and choose <b>Restore my account</b>.</p>`,
+    footerNote: "After that date your data is removed and cannot be recovered.",
+  });
+  await send({ from: FROM_NOREPLY, to, subject: "Your Spent account is deleted in 7 days", html }, "deletion reminder", to);
+}
+
+export async function sendAccountRestoredEmail(to: string, name: string, appUrl: string) {
+  const html = renderEmailLayout({
+    heading: `Welcome back, ${first(name)}`,
+    bodyHtml: `<p style="margin:0;">Your Spent account is restored with everything in it. The deletion was cancelled.</p>`,
+    footerNote: NOT_YOU,
+  });
+  await send({ from: FROM_NOREPLY, to, subject: "Your Spent account was restored", html }, "account restored email", appUrl);
+}
+
+export async function sendAccountDeletedEmail(to: string, name: string) {
+  const html = renderEmailLayout({
+    heading: `Goodbye, ${first(name)}`,
+    bodyHtml: `<p style="margin:0;">Your Spent account and everything in it has been deleted. You are welcome back any time with a new account.</p>`,
+    footerNote: "Copies you saved yourself, on your phone or in your Google Drive, are still yours.",
+  });
+  await send({ from: FROM_NOREPLY, to, subject: "Your Spent account was deleted", html }, "account deleted email", to);
+}
+
+export async function sendDataRestoredEmail(to: string, name: string, appUrl: string) {
+  const html = renderEmailLayout({
+    heading: `Hi ${first(name)}, your data was restored`,
+    bodyHtml: `<p style="margin:0;">Your Spent data was replaced with the backup you chose. Anything entered after that backup was made is no longer there.</p>`,
+    footerNote: NOT_YOU,
+  });
+  await send({ from: FROM_NOREPLY, to, subject: "Your Spent data was restored from a backup", html }, "data restored email", appUrl);
+}
+
+export async function sendDataClearedEmail(to: string, name: string, appUrl: string) {
+  const html = renderEmailLayout({
+    heading: `Hi ${first(name)}, your data was cleared`,
+    bodyHtml: `<p style="margin:0;">All transactions, budgets, goals and other records in your Spent account were cleared. Your account itself is still open.</p>`,
+    footerNote: NOT_YOU,
+  });
+  await send({ from: FROM_NOREPLY, to, subject: "All your Spent data was cleared", html }, "data cleared email", appUrl);
+}

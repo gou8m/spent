@@ -2,6 +2,7 @@
 *.keystore
 *.jks
 keystore.properties
+google-services.json
 local.properties
 .gradle/
 build/

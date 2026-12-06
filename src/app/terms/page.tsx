@@ -53,7 +53,7 @@ export default function TermsPage() {
 
         <section>
           <h2 className="text-lg font-bold tracking-tight text-text-primary">Ending your use</h2>
-          <p className="mt-2">You can stop using Spent at any time. To delete your account, go to Settings &rarr; Delete account in the Android app, and type your email to confirm. Everything in your account is then removed permanently and immediately, your sign-ins end, and it cannot be undone. Backups and statements you downloaded stay with you. If you can&apos;t sign in, email <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent-text hover:underline">{SUPPORT_EMAIL}</a> and ask us to delete your account.</p>
+          <p className="mt-2">You can stop using Spent at any time. To delete your account, go to Settings &rarr; Delete account in the Android app, and type your email to confirm. Your account closes at once and your sign-ins end. We keep your data for 30 days in case you change your mind; sign in within that time to restore it, or choose Delete now to remove it immediately. After 30 days everything is removed permanently and cannot be recovered. Backups and statements you downloaded, and copies in your own Google Drive, stay with you. If you can&apos;t sign in, email <a href={`mailto:${SUPPORT_EMAIL}`} className="text-accent-text hover:underline">{SUPPORT_EMAIL}</a> and ask us to delete your account.</p>
           <p className="mt-2">We may suspend or end access for serious or repeated breaches of these terms, and we will give notice where that is practical. We may also change or retire features as the app evolves, and will try to give you time to export your data first.</p>
         </section>
 

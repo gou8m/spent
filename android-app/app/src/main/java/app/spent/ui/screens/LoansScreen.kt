@@ -1,5 +1,9 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.closeSheet
+import app.spent.ui.components.card
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
@@ -158,7 +162,12 @@ fun LoansScreen(container: AppContainer, onBack: () -> Unit, initialLoanId: Stri
         item(key = "head") {
             BackHeader("Loans", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) { SquareIconButton("plus", "Add an existing loan", { adding = true }, filled = true) }
         }
-        if (data == null) {
+        if (state.stale) {
+            item(key = "stale") { StaleBanner(state.offline, state.refreshing, { container.repo.loans.refresh() }, Modifier.padding(horizontal = 20.dp)) }
+        }
+        if (state.failed) {
+            item(key = "failed") { LoadFailed(state.error, { container.repo.loans.refresh() }) }
+        } else if (data == null) {
             items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(110.dp)) }
         } else {
             item(key = "totals") {
@@ -199,7 +208,7 @@ fun LoansScreen(container: AppContainer, onBack: () -> Unit, initialLoanId: Stri
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2), contentAlignment = Alignment.Center) { LucideIcon("landmark", size = 22.dp, tint = c.accentHover) }
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("landmark", size = 22.dp, tint = c.accentHover) }
                     Column {
                         Text("Add an existing loan", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                         Text("Taken or given long ago? Record it here. No transaction is created.", color = c.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -216,7 +225,7 @@ fun LoansScreen(container: AppContainer, onBack: () -> Unit, initialLoanId: Stri
 @Composable
 private fun TotalTile(label: String, amount: Long, interest: Long, currency: String, icon: String, bg: Color, fg: Color, modifier: Modifier) {
     val c = Spent.colors
-    Column(modifier.fillMaxHeight().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp)) {
+    Column(modifier.fillMaxHeight().card(RoundedCornerShape(22.dp)).padding(16.dp)) {
         Box(Modifier.size(36.dp).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 18.dp, tint = fg, strokeWidth = 2.25f) }
         Text(label, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
         Text(formatMoney(amount, currency, 0), color = c.textPrimary, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 2.dp), maxLines = 1)
@@ -309,7 +318,7 @@ internal fun LoanSheet(container: AppContainer, loan: LoanSummary, currency: Str
             LoanOverview(loan, currency, rates[loan.currency], onRemovePayment = { removePayment = it }, onOpenTransaction = onOpenTransaction)
             AnimatedContent(mode, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "loanMode") { m ->
                 if (m == "settle") {
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("Close out the remaining ${formatMoney(loan.state.outstanding, loan.currency)}", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         SettleOption("ban", "Waive it", "Write it off; this loan is closed", !busy) { run("WAIVE") }
                         SettleOption("file-plus-2", "Move it to a new loan", "Closes this one and opens a new loan for the same amount, no interest", !busy) { run("NEW_LOAN", onClose) }
@@ -318,7 +327,14 @@ internal fun LoanSheet(container: AppContainer, loan: LoanSummary, currency: Str
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (loan.state.status == "OPEN") PrimaryButton(if (loan.direction == "LENT") "Record a payment received" else "Record a payment I made", { mode = "pay" }, Modifier.fillMaxWidth(), icon = "plus")
+                        if (loan.state.status == "OPEN") {
+                            PrimaryButton(
+                                if (loan.direction == "LENT") "Received into one of my accounts" else "Pay from one of my accounts",
+                                { app.spent.data.LoanRepay.ask(loan.id, loan.direction); onClose() },
+                                Modifier.fillMaxWidth(), icon = "credit-card",
+                            )
+                            SecondaryButton(if (loan.direction == "LENT") "Received outside Spent (cash)" else "Paid outside Spent (cash)", { mode = "pay" }, Modifier.fillMaxWidth(), icon = "hand-coins")
+                        }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             SecondaryButton("Edit terms", { mode = "edit" }, Modifier.weight(1f), icon = "pencil")
                             if (loan.state.status == "OPEN" && loan.state.outstanding > 0) SecondaryButton("Close out", { mode = "settle" }, Modifier.weight(1f))
@@ -353,7 +369,7 @@ internal fun LoanSheet(container: AppContainer, loan: LoanSummary, currency: Str
                 val problem = container.repo.act("deleteStandaloneLoanAction", loan.id)
                 busy = false
                 confirmDelete = false
-                if (problem != null) error = problem else onClose()
+                if (problem != null) error = problem else closeSheet(onClose)
             }
         }
     }
@@ -367,7 +383,7 @@ private fun ConfirmSheet(title: String, text: String, confirm: String, busy: Boo
             app.spent.ui.components.SheetTitleRow(title, onClose)
             Text(text, color = c.textSecondary, fontSize = 14.sp, lineHeight = 20.sp)
             SecondaryButton(confirm, onConfirm, Modifier.fillMaxWidth(), destructive = true, enabled = !busy)
-            SecondaryButton("Cancel", onClose, Modifier.fillMaxWidth())
+            SecondaryButton("Cancel", { closeSheet(onClose) }, Modifier.fillMaxWidth())
         }
     }
 }
@@ -376,7 +392,7 @@ private fun ConfirmSheet(title: String, text: String, confirm: String, busy: Boo
 private fun SettleOption(icon: String, title: String, hint: String, enabled: Boolean, onClick: () -> Unit) {
     val c = Spent.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface).then(if (enabled) Modifier.pressable(onClick, scaleTo = 0.985f) else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface3).then(if (enabled) Modifier.pressable(onClick, scaleTo = 0.985f) else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -414,7 +430,7 @@ private fun LoanOverview(loan: LoanSummary, home: String, rate: Double?, onRemov
         if (s.status == "OPEN" && s.interestPerDay > 0) Text("Grows by about ${formatMoney(s.interestPerDay, loan.currency)} a day", color = c.heroTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
         if (s.status == "OPEN" && s.hasInterest) Text("${formatMoney(s.principalOutstanding, loan.currency)} + ${formatMoney(s.interestOutstanding, loan.currency)} interest", color = c.heroTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp))
     }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).animateContentSize()) {
+    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).animateContentSize()) {
         (rows + if (more) extra else emptyList()).forEach { (k, v) ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(k, color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -432,7 +448,7 @@ private fun LoanOverview(loan: LoanSummary, home: String, rate: Double?, onRemov
         s.events.forEach { e ->
             val payment = if (e.kind == "PAYMENT") loan.paymentDetails.firstOrNull { it.key == e.transactionId } else null
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface2)
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface3)
                     .then(if (payment != null) Modifier.pressable({ if (payment.manual) onRemovePayment(payment.paymentId) else payment.transactionId?.let(onOpenTransaction) }, scaleTo = 0.985f) else Modifier)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -452,7 +468,7 @@ private fun LoanOverview(loan: LoanSummary, home: String, rate: Double?, onRemov
             }
         }
         if (s.hasInterest && s.status == "OPEN" && s.interestOutstanding > 0) {
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().card(RoundedCornerShape(16.dp)).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Interest owed today", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text("Calculated up to ${LocalDate.now().fmtLong()}", color = c.textSecondary, fontSize = 12.sp)
@@ -482,7 +498,7 @@ private fun PaymentSheet(container: AppContainer, loan: LoanSummary, onClose: ()
             scope.launch {
                 val problem = container.repo.act("recordLoanPaymentAction", mapOf("loanId" to loan.id, "amount" to value, "date" to date.toString(), "note" to note.trim().ifEmpty { null }))
                 saving = false
-                if (problem != null) error = problem else onClose()
+                if (problem != null) error = problem else closeSheet(onClose)
             }
         },
         saveLabel = "Save payment",
@@ -529,7 +545,7 @@ private fun EditTermsSheet(container: AppContainer, loan: LoanSummary, onClose: 
                 }
                 val problem = container.repo.act("updateLoanTermsAction", fields)
                 saving = false
-                if (problem != null) error = problem else onClose()
+                if (problem != null) error = problem else closeSheet(onClose)
             }
         },
         saving = saving,
@@ -645,7 +661,7 @@ internal fun AddLoanSheet(container: AppContainer, defaultDirection: String, cur
                     DateField(if (borrowed) "Taken on" else "Given on", started, { started = it }, Modifier.weight(1f))
                 }
                 if (errors["startDate"] != null) Text(errors["startDate"]!!, color = c.expense, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp)) {
+                Box(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(16.dp)) {
                     LoanInterestFields(borrowed, interestOn, { interestOn = it }, rate, { rate = it; errors = errors - "rate" }, period, { period = it }, amountMinor, loanCurrency, errors["rate"])
                 }
                 Reveal(preview != null, gap = false) {
@@ -679,8 +695,8 @@ internal fun AddLoanSheet(container: AppContainer, defaultDirection: String, cur
                         app.spent.ui.components.SelectField(null, loanCurrency, CURRENCY_CODES.map { it to it }, { loanCurrency = it })
                     }
                 }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("shield-check", size = 18.dp, tint = c.accentHover) }
+                Row(Modifier.fillMaxWidth().card(RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("shield-check", size = 18.dp, tint = c.accentHover) }
                     Text("No transaction is created and no account balance changes.", color = c.textSecondary, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold)
                 }
             }

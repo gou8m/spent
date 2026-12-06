@@ -20,6 +20,7 @@ import { normalizePhone } from "@/lib/phone";
 import { CURRENCIES, MAX_CURRENCY_CHANGES } from "@/lib/constants";
 import { createAndSendEmailChangeVerification } from "@/lib/email-change";
 import { getOrigin } from "@/lib/origin";
+import { sendPasswordChangedEmail } from "@/lib/email";
 
 export interface ActionResult {
   error?: string;
@@ -134,12 +135,13 @@ export async function changePasswordAction(input: ChangePasswordInput): Promise<
   const parsed = changePasswordSchema.safeParse(input);
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form for errors" };
 
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } });
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true, email: true, name: true } });
   const isCurrentPasswordValid = await bcrypt.compare(parsed.data.currentPassword, user.passwordHash);
   if (!isCurrentPasswordValid) return { error: "Current password is incorrect" };
 
   const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
   await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  await sendPasswordChangedEmail(user.email, user.name, await getOrigin()).catch((e) => console.error("[email]", e));
   return {};
 }
 

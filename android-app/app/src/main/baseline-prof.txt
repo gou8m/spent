@@ -1,0 +1,5 @@
+# Tells Android to compile the app's own code ahead of time, so the first launches after an install or update
+# start faster and scroll without hiccups. Compose and the other libraries ship their own profiles.
+# Wildcard rules: every method of every class in the app, and the classes themselves.
+HSPLapp/spent/**->**(**)**
+Lapp/spent/**;

@@ -1,5 +1,17 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.spoken
+import app.spent.ui.components.readyToOpen
+import app.spent.data.canBeRestored
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.buildJsonObject
+import androidx.compose.ui.draw.alpha
+import app.spent.data.ownAccountNamed
+import app.spent.data.guessCategoryId
+import app.spent.ui.components.closeSheet
+import androidx.compose.animation.animateContentSize
+import app.spent.ui.components.card
+import app.spent.ui.components.RetryNote
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -37,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -185,7 +196,7 @@ private fun JsonElement?.asLong(): Long = (this as? JsonPrimitive)?.content?.toD
 private fun CardHead(icon: String, title: String, hint: String?, iconTint: Color, alignTop: Boolean, trailing: (@Composable () -> Unit)? = null) {
     val c = Spent.colors
     Row(Modifier.fillMaxWidth(), verticalAlignment = if (alignTop) Alignment.Top else Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = iconTint) }
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = iconTint) }
         Column(Modifier.weight(1f)) {
             Text(title, color = c.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
             if (hint != null) Text(hint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
@@ -206,7 +217,7 @@ private fun PromptCard(icon: String, title: String, hint: String, primaryLabel: 
             Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.accent).pressable(onPrimary).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                 Text(primaryLabel, color = c.textOnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.surface).pressable(onSecondary).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.surface3).pressable(onSecondary).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                 Text(secondaryLabel, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -220,10 +231,10 @@ internal fun DetailCard(icon: String, title: String, hint: String? = null, onRem
     val c = Spent.colors
     val remove: (@Composable () -> Unit)? = if (onRemove != null) {
         {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable(onRemove, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 16.dp, tint = c.textSecondary, strokeWidth = 2.25f) }
+            Box(Modifier.spoken("Remove").size(36.dp).clip(CircleShape).background(c.surface3).pressable(onRemove, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 16.dp, tint = c.textSecondary, strokeWidth = 2.25f) }
         }
     } else null
-    Column(Modifier.fillMaxWidth().clip(CARD).background(if (green) c.accentSubtle else c.surface2).padding(16.dp)) {
+    Column(Modifier.fillMaxWidth().card(CARD, if (green) c.accentSubtle else c.surface2).padding(16.dp)) {
         CardHead(icon, title, hint, c.accentHover, alignTop = false, trailing = remove)
         if (content != null) Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
@@ -239,7 +250,7 @@ private fun ChoiceCard(icon: String, title: String, hint: String?, options: List
             options.forEach { (v, label, note) ->
                 val on = v == value
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.accent else c.surface).pressable({ onPick(v) }, scaleTo = 0.98f).padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.accent else c.surface3).pressable({ onPick(v) }, scaleTo = 0.98f).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -277,8 +288,7 @@ private fun QuickChip(label: String, selected: Boolean, dashed: Boolean, modifie
     val c = Spent.colors
     val shape = CircleShape
     Box(
-        modifier.height(40.dp).clip(shape)
-            .background(if (selected) c.accentSubtle else if (dashed) Color.Transparent else c.surface2)
+        modifier.height(40.dp).card(shape, if (selected) c.accentSubtle else if (dashed) Color.Transparent else c.surface2)
             .then(if (selected) Modifier.border(2.dp, c.accent, shape) else if (dashed) Modifier.dashedBorder(c.borderStrong, 20.dp) else Modifier)
             .pressable(onClick, scaleTo = 0.95f).padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
@@ -289,14 +299,29 @@ private fun QuickChip(label: String, selected: Boolean, dashed: Boolean, modifie
 internal fun DetailChip(icon: String, label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val c = Spent.colors
     Row(
-        modifier.height(48.dp).clip(CircleShape).background(if (active) c.accentSubtle else c.surface2)
+        modifier.height(48.dp).card(CircleShape, if (active) c.accentSubtle else c.surface2)
             .then(if (active) Modifier.border(2.dp, c.accent, CircleShape) else Modifier)
-            .pressable(onClick, scaleTo = 0.97f).padding(horizontal = 8.dp),
+            .pressable(onClick, scaleTo = 0.97f).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
         LucideIcon(icon, size = 16.dp, tint = if (active) c.accentHover else c.textPrimary, strokeWidth = 2.25f)
-        Text(label, color = if (active) c.accentHover else c.textPrimary, fontSize = 13.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp))
+        Text(label, color = if (active) c.accentHover else c.textPrimary, fontSize = 12.5.sp, fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 4.dp))
+    }
+}
+
+/** Equal-width chips: all in one row up to four, otherwise three to a row. */
+@Composable
+private fun ChipRows(chips: List<@Composable (Modifier) -> Unit>) {
+    if (chips.isEmpty()) return
+    val perRow = if (chips.size <= 4) chips.size else 3
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        chips.chunked(perRow).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { chip -> chip(Modifier.weight(1f)) }
+                repeat(perRow - row.size) { Box(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
@@ -325,7 +350,7 @@ private fun AccountSelect(
         if (label != null) SectionLabel(label)
         Box {
             Row(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).border(2.dp, if (error) c.expense else Color.Transparent, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 12.dp),
+                Modifier.fillMaxWidth().height(52.dp).card(RoundedCornerShape(18.dp)).border(2.dp, if (error) c.expense else c.border, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -388,7 +413,7 @@ private fun CategorySheet(categories: List<Category>, value: String?, onPick: (S
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     rowItems.forEach { cat ->
                         Column(
-                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).pressable({ onPick(cat.id) }, scaleTo = 0.95f).padding(horizontal = 4.dp, vertical = 8.dp),
+                            Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).pressable({ closeSheet { onPick(cat.id) } }, scaleTo = 0.95f).padding(horizontal = 4.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
@@ -402,7 +427,7 @@ private fun CategorySheet(categories: List<Category>, value: String?, onPick: (S
         }
     }
     SpentSheet(onDismiss = onDismiss) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.8f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().animateContentSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Category", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp)
             if (categories.isEmpty()) {
                 Text("No categories yet. Add one in Categories.", color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(vertical = 16.dp))
@@ -527,7 +552,7 @@ private fun LoanRepaymentFields(
                 val on = loan.id in selectedIds
                 val interest = describeInterest(loan.interestRate, loan.interestPeriod)
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (on) c.accentSubtle else c.surface2).then(if (on) Modifier.border(2.dp, c.accent, RoundedCornerShape(18.dp)) else Modifier)
+                    Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp), if (on) c.accentSubtle else c.surface2).then(if (on) Modifier.border(2.dp, c.accent, RoundedCornerShape(18.dp)) else Modifier)
                         .pressable({ onSelected(if (on) selectedIds - loan.id else selectedIds + loan.id) }, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -550,7 +575,7 @@ private fun LoanRepaymentFields(
         FieldError(error)
 
         if (selectedRows.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(16.dp)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("Owed on the selected", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(formatMoney(totalOwed, currency), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
@@ -575,7 +600,7 @@ private fun LoanRepaymentFields(
         }
 
         if (partial != null && residual > 0) {
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(16.dp)) {
+            Column(Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(16.dp)) {
                 Text("What about the remaining ${formatMoney(residual, currency)}?", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 val hasRate = (partial.first.loan.interestRate ?: 0.0) > 0
                 val options = listOf(
@@ -588,7 +613,7 @@ private fun LoanRepaymentFields(
                     options.forEach { (value, label, hint) ->
                         val sel = settlement == value
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (sel) c.accentSubtle else c.surface).then(if (sel) Modifier.border(2.dp, c.accent, RoundedCornerShape(16.dp)) else Modifier)
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(if (sel) c.accentSubtle else c.surface3).then(if (sel) Modifier.border(2.dp, c.accent, RoundedCornerShape(16.dp)) else Modifier)
                                 .pressable({ onSettlement(value) }, scaleTo = 0.985f).padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -667,7 +692,7 @@ private fun ScheduleQuestions(type: String, title: String, startDate: LocalDate,
         ) { onChange(value.copy(bonusOn = it == "YES")); if (it == "NO") step = "done" }
     }
     Reveal(shown == "bonus" && value.bonusOn) {
-        Column(Modifier.fillMaxWidth().clip(CARD).background(c.surface2).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().card(CARD).padding(16.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillField(
                     "Bonus amount", displayAmount(value.bonusAmount, currency), { onChange(value.copy(bonusAmount = sanitizeAmount(it, currency))) }, Modifier.weight(1f),
@@ -734,6 +759,7 @@ fun TransactionFormSheet(
     var categoryId by remember { mutableStateOf(editing?.categoryId) }
     var title by remember { mutableStateOf(editing?.title ?: party?.name ?: "") }
     var note by remember { mutableStateOf(editing?.note ?: "") }
+    var showNote by remember { mutableStateOf(!editing?.note.isNullOrBlank()) }
     var date by remember { mutableStateOf(if (asNew) LocalDate.now() else editing?.date?.toLocalDate() ?: defaultDate ?: LocalDate.now()) }
     var lendChoice by remember {
         mutableStateOf<String?>(
@@ -744,7 +770,6 @@ fun TransactionFormSheet(
     }
     var repayDeclined by remember { mutableStateOf(false) }
     var borrowDeclined by remember { mutableStateOf(false) }
-    var showNote by remember { mutableStateOf(!editing?.note.isNullOrBlank()) }
     var loanDue by remember { mutableStateOf(loanSource?.loan?.dueDate?.toLocalDate()) }
     var counterparty by remember { mutableStateOf(loanSource?.loan?.counterpartyType ?: "FRIEND") }
     var interestOn by remember { mutableStateOf((loanSource?.loan?.interestRate ?: 0.0) > 0) }
@@ -848,20 +873,20 @@ fun TransactionFormSheet(
             repaysIds = listOf(defaultRepayLoanId)
         } else if (party?.person == true && defaultType == "EXPENSE") {
             categoryId = transferCategory?.id
-        } else if (party != null && !party.person && title.isNotBlank() && type != "TRANSFER") {
-            val found = lookupPayeeCategory(container, title, type)
-            if (found != null && categories.any { it.id == found }) categoryId = found
         }
     }
 
     // A transfer between currencies: prefill what the other account receives from the live rate.
     val crossCurrency = type == "TRANSFER" && to != null && to.currency != currency
+    var rateFailed by remember { mutableStateOf(false) }
     LaunchedEffect(crossCurrency, amount, currency, to?.currency) {
+        rateFailed = false
         val dest = to?.currency
         val n = amount.toDoubleOrNull() ?: 0.0
         if (!crossCurrency || dest == null || n == 0.0) return@LaunchedEffect
         delay(250)
         val rate = runCatching { (container.api.action("getExchangeRateAction", JsonPrimitive(currency), JsonPrimitive(dest)) as? JsonPrimitive)?.content?.toDoubleOrNull() }.getOrNull()
+        rateFailed = rate == null || rate <= 0
         if (rate != null && rate > 0) {
             toAmount = java.math.BigDecimal(n * rate).setScale(decimalsFor(dest), java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
         }
@@ -914,15 +939,30 @@ fun TransactionFormSheet(
     }
     val budgetImpacts = if (impactKey != null && impactResult?.first == impactKey) impactResult?.second.orEmpty() else emptyList()
 
-    // Payee memory: only when no category has been picked yet.
-    fun onTitleBlur() {
-        if (type == "TRANSFER" || categoryId != null || title.isBlank()) return
-        val snapshotType = type
-        scope.launch {
-            val found = lookupPayeeCategory(container, title, snapshotType)
-            if (found != null && categoryId == null && snapshotType == type && categories.any { it.id == found }) categoryId = found
+    // The category follows the name as it is typed, until the person picks one themselves.
+    var autoCategory by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(title, type, data != null) {
+        fun open() = (categoryId == null || categoryId == autoCategory) && lendChoice == null
+        fun apply(id: String?) {
+            categoryId = id
+            autoCategory = id
+            if (id != null) clearError("categoryId")
         }
+        if (data == null || isEdit || type == "TRANSFER" || defaultRepayLoanId != null || !open()) return@LaunchedEffect
+        if (party?.person == true && type == "EXPENSE") return@LaunchedEffect
+        delay(250)
+        if (!open()) return@LaunchedEffect
+        val guessed = guessCategoryId(title, type, categories)
+        apply(guessed)
+        if (title.trim().length < 2) return@LaunchedEffect
+        delay(350)
+        val past = pastCategory(container, title.trim(), type, similar = guessed == null) ?: return@LaunchedEffect
+        // Loan categories are never picked for someone: they change what is owed.
+        val usable = categories.firstOrNull { it.id == past && it.name !in setOf(LOAN_INCOME_CATEGORY, LOAN_REPAY_EXPENSE_CATEGORY, LOAN_REPAY_INCOME_CATEGORY) }
+        if (usable != null && open()) apply(usable.id)
     }
+    var ownAccountDeclined by remember { mutableStateOf(false) }
+    val ownAccount = if (isEdit || type == "TRANSFER" || ownAccountDeclined || lendChoice != null || party != null) null else ownAccountNamed(title, accounts.filter { it.id != accountId })
 
     val canRepeat = !isEdit && type != "TRANSFER"
     val canLoan = type != "TRANSFER" && !isRepaying && (if (type == "EXPENSE") transferCategory != null else loanIncomeCategory != null)
@@ -1057,21 +1097,24 @@ fun TransactionFormSheet(
                 if (queued) "Saved on this phone. It will be sent when you are online." else if (isEdit) "Transaction updated" else "Saved",
                 if (queued) android.widget.Toast.LENGTH_LONG else android.widget.Toast.LENGTH_SHORT,
             ).show()
-            onSaved()
-            if (newId != null) onSplit(newId)
+            closeSheet {
+                onSaved()
+                if (newId != null) onSplit(newId)
+            }
         }
     }
 
     val saveLabel = if (isEdit) "Save changes" else when (type) { "EXPENSE" -> "Save expense"; "INCOME" -> "Save income"; else -> "Save transfer" }
     val top = Modifier.padding(top = 16.dp)
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().fillMaxHeight(0.92f)) {
+        // As tall as what is in it; the body scrolls only once it would pass the screen.
+        Column(Modifier.fillMaxWidth().animateContentSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 11.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(if (isEdit) "Edit transaction" else "New transaction", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, modifier = Modifier.weight(1f))
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2).pressable(onClose, scaleTo = 0.92f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 20.dp, tint = c.textPrimary) }
+                Box(Modifier.spoken("Close").size(44.dp).card(RoundedCornerShape(14.dp)).pressable({ closeSheet(onClose) }, scaleTo = 0.92f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 20.dp, tint = c.textPrimary) }
             }
             Column(
-                Modifier.weight(1f)
+                Modifier.weight(1f, fill = false)
                     .pointerInput(type) {
                         // Swiping sideways moves between Expense, Income and Transfer.
                         var dx = 0f
@@ -1089,6 +1132,7 @@ fun TransactionFormSheet(
                     }
                     .verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 16.dp),
             ) {
+                app.spent.ui.screens.BootstrapNotice(container, Modifier.padding(bottom = 12.dp))
                 Segmented(TYPES, type, { changeType(it) })
                 Box(top) {
                     HeroAmountField(
@@ -1138,31 +1182,42 @@ fun TransactionFormSheet(
                             "Recipient gets", displayAmount(toAmount, dest), { toAmount = sanitizeAmount(it, dest) },
                             placeholder = "0.00", keyboardType = KeyboardType.Decimal, prefix = currencySymbol(dest), error = errors["transferToAmount"],
                         )
-                        Text("Live exchange rate — edit the amount if your bank used a different one.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
+                        Text(if (rateFailed) "Couldn't get the exchange rate. Type the amount that arrived." else "Live exchange rate — edit the amount if your bank used a different one.", color = if (rateFailed) c.warning else c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 4.dp, top = 6.dp))
                     }
                     DateField("Date", date, { date = it }, top)
                     Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionLabel("More details")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DetailChip("sticky-note", "Note", showNote, Modifier.weight(1f)) { showNote = !showNote }
-                            if (showGoalPrompt) DetailChip("target", "Goal", forGoal, Modifier.weight(1f)) { forGoal = !forGoal }
-                        }
+                        ChipRows(
+                            buildList {
+                                add { m -> DetailChip("sticky-note", "Note", showNote, m) { showNote = !showNote } }
+                                if (showGoalPrompt) add { m -> DetailChip("target", "Goal", forGoal, m) { forGoal = !forGoal } }
+                            },
+                        )
                     }
                 } else {
                     Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionLabel(if (type == "INCOME") "Source" else "Merchant")
-                        var hadFocus by remember { mutableStateOf(false) }
                         PillField(
                             null, title, { title = it; clearError("title") },
-                            Modifier.onFocusChanged { state ->
-                                if (hadFocus && !state.hasFocus) onTitleBlur()
-                                hadFocus = state.hasFocus
-                            },
                             placeholder = if (isLendingCategory) "e.g. Rahul, Family, Hospital" else if (type == "INCOME") "e.g. Employer, client" else "e.g. Amazon, Starbucks",
                             error = errors["title"],
                         )
                     }
 
+                    Reveal(ownAccount != null) {
+                        val other = ownAccount ?: return@Reveal
+                        PromptCard(
+                            "arrow-left-right", "Moving money ${if (type == "INCOME") "from" else "to"} your own ${other.name}?", "A transfer is not counted as ${if (type == "INCOME") "income" else "spending"}.",
+                            "Yes, transfer", "No",
+                            {
+                                val current = accountId
+                                val income = type == "INCOME"
+                                changeType("TRANSFER")
+                                if (income) { accountId = other.id; toAccountId = current } else toAccountId = other.id
+                            },
+                            { ownAccountDeclined = true }, green = true,
+                        )
+                    }
                     Reveal(showRepayPrompt) {
                         val who = title.trim()
                         PromptCard(
@@ -1173,7 +1228,7 @@ fun TransactionFormSheet(
                             { startRepay() }, { repayDeclined = true }, green = true,
                         )
                     }
-                    Reveal(showLendPrompt) {
+                    Reveal(showLendPrompt && ownAccount == null) {
                         PromptCard("handshake", "Paying a person. Do you expect it back?", "Gifts are never counted as owed.", "Yes, I'm lending", "Gift or payment", { startLend() }, { chooseGift() }, error = errors["lendChoice"])
                     }
                     Reveal(showBorrowPrompt) {
@@ -1213,9 +1268,12 @@ fun TransactionFormSheet(
                     Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionLabel("Category")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            quick.forEach { cat -> QuickChip(cat.name, categoryId == cat.id, dashed = false, Modifier.weight(1f)) { categoryId = cat.id; clearError("categoryId") } }
+                            quick.forEach { cat -> QuickChip(cat.name, categoryId == cat.id, dashed = false, Modifier.weight(1f)) { categoryId = cat.id; autoCategory = null; clearError("categoryId") } }
                             repeat(3 - quick.size) { Box(Modifier.weight(1f)) }
                             QuickChip(if (picked != null && !pickedIsQuick) picked.name else "More", picked != null && !pickedIsQuick, dashed = picked == null || pickedIsQuick, Modifier.weight(1f)) { pickCategory = true }
+                        }
+                        if (autoCategory != null && categoryId == autoCategory) {
+                            Text("Picked from the name. Tap another to change it.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(start = 4.dp))
                         }
                         FieldError(errors["categoryId"])
                     }
@@ -1228,17 +1286,21 @@ fun TransactionFormSheet(
 
                     Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionLabel("More details")
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DetailChip("sticky-note", "Note", showNote, Modifier.weight(1f)) { showNote = !showNote }
-                            if (canRepeat) DetailChip("repeat", "Repeat", repeatMonthly, Modifier.weight(1f)) { repeatMonthly = !repeatMonthly }
-                            if (canLoan) DetailChip("handshake", "Loan", loanChipActive, Modifier.weight(1f)) {
-                                if (type == "EXPENSE") {
-                                    if (loanChipActive) lendChoice = null else startLend()
-                                } else if (loanChipActive) categoryId = null else startBorrow()
-                            }
-                            if (canSplit) DetailChip("users", "Split", splitAfter, Modifier.weight(1f)) { splitAfter = !splitAfter }
-                            if (showGoalPrompt) DetailChip("target", "Goal", forGoal, Modifier.weight(1f)) { forGoal = !forGoal }
-                        }
+                        ChipRows(
+                            buildList {
+                                add { m -> DetailChip("sticky-note", "Note", showNote, m) { showNote = !showNote } }
+                                if (canRepeat) add { m -> DetailChip("repeat", "Repeat", repeatMonthly, m) { repeatMonthly = !repeatMonthly } }
+                                if (canLoan) add { m ->
+                                    DetailChip("handshake", "Loan", loanChipActive, m) {
+                                        if (type == "EXPENSE") {
+                                            if (loanChipActive) lendChoice = null else startLend()
+                                        } else if (loanChipActive) categoryId = null else startBorrow()
+                                    }
+                                }
+                                if (canSplit) add { m -> DetailChip("users", "Split", splitAfter, m) { splitAfter = !splitAfter } }
+                                if (showGoalPrompt) add { m -> DetailChip("target", "Goal", forGoal, m) { forGoal = !forGoal } }
+                            },
+                        )
                     }
                 }
 
@@ -1282,18 +1344,37 @@ fun TransactionFormSheet(
         }
     }
     if (pickCategory) {
-        CategorySheet(categories, categoryId, { categoryId = it; clearError("categoryId"); pickCategory = false }, { pickCategory = false })
+        CategorySheet(categories, categoryId, { categoryId = it; autoCategory = null; clearError("categoryId"); pickCategory = false }, { pickCategory = false })
     }
 }
 
-/** The category this name was last filed under, if the server remembers one. */
-private suspend fun lookupPayeeCategory(container: AppContainer, title: String, type: String): String? =
-    runCatching {
+/**
+ * The category this name was filed under before: the person's own latest choice for the same name, or, when
+ * [similar] is set, what the server remembers for names like it.
+ */
+private suspend fun pastCategory(container: AppContainer, title: String, type: String, similar: Boolean): String? {
+    val key = normalizeName(title)
+    val exact = runCatching {
+        container.repo.transactionsPage(
+            buildJsonObject {
+                put("type", type)
+                put("search", title.trim())
+                put("searchCurrency", container.userCurrency())
+                put("pageSize", 20)
+            },
+        ).transactions.firstOrNull { it.type == type && it.categoryId != null && normalizeName(it.title) == key }?.categoryId
+    }.getOrNull()
+    if (exact != null || !similar) return exact
+    return runCatching {
         val raw = container.api.action("lookupPayeeCategoryAction", JsonPrimitive(title), JsonPrimitive(type)) as? JsonObject
         (raw?.get("categoryId") as? JsonPrimitive)?.contentOrNull
     }.getOrNull()
+}
 
 // ---- details (transaction-details.tsx)
+
+/** About how long a sheet takes to slide up. */
+private const val SLIDE_MS = 350L
 
 /** A transaction's details, with edit, duplicate and delete. A shared (split) expense is changed from its group. */
 @Composable
@@ -1315,28 +1396,42 @@ fun TransactionDetailSheet(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     val view = LocalView.current
-    var tx by remember { mutableStateOf<Transaction?>(null) }
+    // What the list already knows is shown straight away, so the sheet slides up at its real height.
+    val seen = remember(id) { app.spent.data.TxPreview.of(id) }
+    var tx by remember { mutableStateOf(seen?.first) }
+    var fresh by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var runningBalance by remember { mutableStateOf<Long?>(null) }
-    LaunchedEffect(id) {
-        tx = container.repo.transaction(id)
-        failed = tx == null
-        val loaded = tx
-        if (loaded != null) runningBalance = runCatching { container.repo.runningBalances()["${loaded.id}:${loaded.accountId}"] }.getOrNull()
+    var runningBalance by remember { mutableStateOf(seen?.second) }
+    var balanceAsked by remember { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    LaunchedEffect(id, attempt) {
+        val started = android.os.SystemClock.uptimeMillis()
+        val loaded = container.repo.transaction(id)
+        // Drawn from the list already: change nothing until the sheet has finished sliding up.
+        if (seen != null) delay((SLIDE_MS - (android.os.SystemClock.uptimeMillis() - started)).coerceAtLeast(0))
+        failed = loaded == null
+        if (loaded != null) {
+            tx = loaded
+            fresh = true
+            runCatching { container.repo.runningBalances()["${loaded.id}:${loaded.accountId}"] }.getOrNull()?.let { runningBalance = it }
+            balanceAsked = true
+        }
     }
 
+    if (!readyToOpen(tx != null || failed)) return
     SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.fillMaxWidth().animateContentSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val t = tx
             if (t == null) {
-                if (failed) Text("Could not load this transaction.", color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(vertical = 24.dp))
+                if (failed) RetryNote("Could not load this transaction.", { failed = false; attempt++ }, Modifier.padding(vertical = 16.dp))
                 else {
                     Skeleton(Modifier.fillMaxWidth().height(64.dp))
                     Skeleton(Modifier.fillMaxWidth().height(200.dp))
                 }
             } else {
+                if (failed) RetryNote("Could not load everything about this transaction.", { failed = false; attempt++ })
                 val transfer = t.type == "TRANSFER"
                 val shared: SplitExpenseRef? = t.splitExpense?.takeIf { it.deletedAt == null } ?: (if (t.extraOut > 0) SplitExpenseRef() else null)
                 val canSplit = shared == null && t.type == "EXPENSE" && t.status == "COMPLETED" && t.loan == null && t.loanPayments.isEmpty() && t.goalId == null
@@ -1351,7 +1446,7 @@ fun TransactionDetailSheet(
                         Text(t.title, color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.3).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(t.date.toLocalDate().fmtShort(), color = c.textSecondary, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
                     }
-                    Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2).pressable(onClose, scaleTo = 0.92f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 18.dp, tint = c.textPrimary) }
+                    Box(Modifier.spoken("Close").size(40.dp).card(RoundedCornerShape(14.dp)).pressable({ closeSheet(onClose) }, scaleTo = 0.92f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 18.dp, tint = c.textPrimary) }
                 }
                 val sign = when (t.type) {
                     "EXPENSE" -> -1
@@ -1367,7 +1462,7 @@ fun TransactionDetailSheet(
                     letterSpacing = (-1.5).sp,
                     modifier = Modifier.padding(top = 2.dp),
                 )
-                Column(Modifier.fillMaxWidth().clip(CARD).background(c.surface2)) {
+                Column(Modifier.fillMaxWidth().card(CARD)) {
                     val rows = buildList {
                         if (transfer) {
                             add("From account" to t.account?.name.orEmpty())
@@ -1379,8 +1474,12 @@ fun TransactionDetailSheet(
                             add("Category" to (t.category?.name ?: "Uncategorized"))
                             add("Account" to t.account?.name.orEmpty())
                         }
-                        runningBalance?.let { add("Balance after" to formatMoney(it, t.currency)) }
+                        // Its place is kept while it is fetched, so the sheet does not grow later.
+                        val balance = runningBalance
+                        if (balance != null) add("Balance after" to formatMoney(balance, t.currency))
+                        else if (!balanceAsked && !failed && t.status == "COMPLETED") add("Balance after" to "…")
                         add("Date" to t.date.dateLong())
+                        if (t.tags.isNotEmpty()) add("Tags" to t.tags.joinToString(", ") { it.tag.name })
                         if (!t.note.isNullOrBlank()) add("Note" to t.note)
                         if (shared != null) {
                             shared.group?.let { add("Shared in" to it.name) }
@@ -1407,11 +1506,11 @@ fun TransactionDetailSheet(
                     }
                 }
                 val loanId = t.loan?.id ?: t.loanPayments.firstOrNull()?.loanId
-                if (loanId != null) LinkButton(null, "View loan history") { onClose(); onOpenLoan(loanId) }
+                if (loanId != null) LinkButton(null, "View loan history") { closeSheet { onClose(); onOpenLoan(loanId) } }
                 if (shared != null) {
-                    shared.group?.let { g -> LinkButton("users", "Open group to change it") { onClose(); onOpenGroup(g.id) } }
+                    shared.group?.let { g -> LinkButton("users", "Open group to change it") { closeSheet { onClose(); onOpenGroup(g.id) } } }
                 } else if (canSplit) {
-                    LinkButton("users", "Split with a group") { onClose(); onSplit(t.id) }
+                    LinkButton("users", "Split with a group") { closeSheet { onClose(); onSplit(t.id) } }
                 }
 
                 if (shared == null) {
@@ -1432,8 +1531,9 @@ fun TransactionDetailSheet(
                                             else -> {
                                                 busy = false
                                                 Haptics.success(view)
-                                                android.widget.Toast.makeText(context, "${t.title} deleted", android.widget.Toast.LENGTH_SHORT).show()
-                                                onDeleted()
+                                                if (t.canBeRestored()) app.spent.ui.DeletedUndo.offer(t)
+                                                else android.widget.Toast.makeText(context, "${t.title} deleted", android.widget.Toast.LENGTH_SHORT).show()
+                                                closeSheet(onDeleted)
                                             }
                                         }
                                     }
@@ -1444,7 +1544,10 @@ fun TransactionDetailSheet(
                             )
                         }
                     } else {
-                        TxActions({ onEdit(t) }, { onDuplicate(t) }, { confirmDelete = true })
+                        // Until the full record has arrived these wait: editing a part-loaded one would lose its loan details.
+                        Box(Modifier.alpha(if (fresh) 1f else 0.5f)) {
+                            TxActions({ if (fresh) closeSheet { onEdit(t) } }, { if (fresh) closeSheet { onDuplicate(t) } }, { if (fresh) confirmDelete = true })
+                        }
                     }
                 }
             }
@@ -1461,7 +1564,7 @@ private fun TxActions(onEdit: () -> Unit, onDuplicate: () -> Unit, onDelete: () 
     val c = Spent.colors
     val measurer = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
-    val style = androidx.compose.ui.text.TextStyle(fontFamily = app.spent.ui.theme.PlusJakarta, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    val style = androidx.compose.ui.text.TextStyle(fontFamily = app.spent.ui.theme.Inter, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
         val share = (maxWidth - 20.dp) / 3
         val need = with(density) { measurer.measure("Duplicate", style).size.width.toDp() } + 16.dp + 8.dp + 16.dp
@@ -1478,7 +1581,7 @@ private fun TxActions(onEdit: () -> Unit, onDuplicate: () -> Unit, onDelete: () 
 @Composable
 private fun ActionPill(text: String, icon: String?, bg: androidx.compose.ui.graphics.Color, fg: androidx.compose.ui.graphics.Color, modifier: Modifier, onClick: () -> Unit) {
     Row(
-        modifier.height(52.dp).clip(RoundedCornerShape(18.dp)).background(bg).pressable(onClick, scaleTo = 0.97f).padding(horizontal = 8.dp),
+        modifier.height(52.dp).clip(RoundedCornerShape(18.dp)).background(bg).pressable(onClick, scaleTo = 0.97f).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {

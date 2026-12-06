@@ -15,6 +15,9 @@ val ACCOUNT_TYPES = listOf(
     AccountTypeOption("OTHER", "Other", "circle-dollar-sign"),
 )
 
+/** The types offered when adding an account. UPI is no longer offered; accounts that already have it keep it. */
+val CREATABLE_ACCOUNT_TYPES = ACCOUNT_TYPES.filter { it.value != "UPI" }
+
 val ACCOUNT_TYPE_ICONS: Map<String, List<String>> = mapOf(
     "BANK" to listOf("landmark", "building", "banknote", "wallet", "credit-card", "receipt", "calculator", "coins"),
     "CASH" to listOf("wallet", "banknote", "coins", "hand-coins", "receipt", "tag", "circle-dollar-sign", "gem"),
@@ -43,3 +46,9 @@ val BANK_SUBTYPES = listOf(
 ).map { SelectOption(it.first, it.second) }
 
 data class SelectOption(val value: String, val label: String)
+
+val CURRENCY_NAMES = mapOf(
+    "USD" to "US Dollar", "EUR" to "Euro", "GBP" to "British Pound", "INR" to "Indian Rupee", "JPY" to "Japanese Yen", "CAD" to "Canadian Dollar",
+    "AUD" to "Australian Dollar", "CHF" to "Swiss Franc", "CNY" to "Chinese Yuan", "SGD" to "Singapore Dollar", "AED" to "UAE Dirham",
+    "BRL" to "Brazilian Real", "MXN" to "Mexican Peso", "ZAR" to "South African Rand", "KRW" to "South Korean Won",
+)

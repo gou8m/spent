@@ -5,7 +5,7 @@ import { normalizePhone } from "@/lib/phone";
 import bcrypt from "bcryptjs";
 import { AuthError } from "next-auth";
 import { prisma } from "@/lib/db";
-import { signIn, EmailNotVerifiedError, TooManyAttemptsError } from "@/auth";
+import { signIn, EmailNotVerifiedError, DeletionPendingError, TooManyAttemptsError } from "@/auth";
 import { TOO_MANY_ATTEMPTS, clientIp, withinRateLimit } from "@/lib/rate-limit";
 import {
   registerSchema,
@@ -19,6 +19,7 @@ import { seedNewUserDefaults } from "@/lib/onboard-user";
 import { createAndSendVerificationEmail } from "@/lib/email-verification";
 import { createAndSendPasswordResetEmail } from "@/lib/password-reset";
 import { getOrigin } from "@/lib/origin";
+import { sendEmailChangedEmail, sendPasswordChangedEmail } from "@/lib/email";
 
 export interface ActionResult {
   error?: string;
@@ -34,6 +35,7 @@ export async function registerAction(input: RegisterInput): Promise<ActionResult
   if (!(await withinRateLimit(`register:ip:${await clientIp()}`, 5, 3600))) return { error: TOO_MANY_ATTEMPTS };
 
   const existing = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+  if (existing?.deletionDueAt) return { error: "This email belongs to an account waiting to be deleted. Open the Spent app, sign in and choose Restore my account, or wait until it is removed." };
   if (existing) return { error: "An account with this email already exists" };
 
   const passwordHash = await bcrypt.hash(parsed.data.password, 12);
@@ -83,6 +85,9 @@ export async function loginAction(
     }
     if (err instanceof EmailNotVerifiedError) {
       return { error: "Please verify your email before signing in.", needsVerification: true, email: parsed.data.email };
+    }
+    if (err instanceof DeletionPendingError) {
+      return { error: "This account is scheduled for deletion. Open the Spent app, sign in and choose Restore my account." };
     }
     if (err instanceof AuthError) {
       return { error: "Incorrect email or password" };
@@ -145,6 +150,7 @@ export async function confirmEmailChangeAction(token: string): Promise<ActionRes
     return { error: "That email is now used by another account." };
   }
 
+  const before = await prisma.user.findUnique({ where: { id: record.userId }, select: { email: true, name: true } });
   await prisma.$transaction([
     prisma.user.update({
       where: { id: record.userId },
@@ -152,6 +158,8 @@ export async function confirmEmailChangeAction(token: string): Promise<ActionRes
     }),
     prisma.emailChangeToken.deleteMany({ where: { userId: record.userId } }),
   ]);
+  // The old address is told, so the real owner hears of it if someone else made the change.
+  if (before) await sendEmailChangedEmail(before.email, before.name, record.newEmail, await getOrigin()).catch((e) => console.error("[email]", e));
 
   return {};
 }
@@ -195,7 +203,10 @@ export async function resetPasswordAction(token: string, input: { password: stri
   await prisma.$transaction([
     prisma.user.update({ where: { id: record.userId }, data: { passwordHash } }),
     prisma.passwordResetToken.deleteMany({ where: { userId: record.userId } }),
+    prisma.apiSession.deleteMany({ where: { userId: record.userId } }),
   ]);
+  const who = await prisma.user.findUnique({ where: { id: record.userId }, select: { email: true, name: true } });
+  if (who) await sendPasswordChangedEmail(who.email, who.name, await getOrigin()).catch((e) => console.error("[email]", e));
 
   return {};
 }

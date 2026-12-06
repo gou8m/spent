@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/db";
 import { loginSchema } from "@/lib/validations/auth";
-import { ACCESS_TOKEN_SECONDS, createSession, signAccessToken } from "@/lib/api/tokens";
+import { ACCESS_TOKEN_SECONDS, createSession, signAccessToken, signDeletionToken } from "@/lib/api/tokens";
 import { json, readJson } from "@/lib/api/route";
 import { publicUser } from "@/lib/api/user";
 import { TOO_MANY_ATTEMPTS, ipFromHeaders, withinRateLimit } from "@/lib/rate-limit";
@@ -26,6 +26,10 @@ export async function POST(req: NextRequest) {
   if (!user || !valid) return json({ error: "Incorrect email or password" }, 401);
   if (!user.emailVerified) {
     return json({ error: "Please confirm your email first. Check your inbox for the link.", code: "email-not-verified" }, 403);
+  }
+
+  if (user.deletionDueAt) {
+    return json({ error: "This account is scheduled for deletion.", code: "deletion-pending", dueAt: user.deletionDueAt, holdToken: await signDeletionToken(user.id) }, 403);
   }
 
   const [accessToken, refreshToken] = await Promise.all([signAccessToken(user.id), createSession(user.id, body.deviceName)]);

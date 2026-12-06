@@ -1,5 +1,9 @@
 package app.spent.ui.components
 
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,7 +44,6 @@ fun FormSheet(
     extraActions: (@Composable () -> Unit)? = null,
     inlineExtra: Boolean = false,
     saveIcon: String? = null,
-    saveBold: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val c = Spent.colors
@@ -59,11 +62,11 @@ fun FormSheet(
                 if (inlineExtra && extraActions != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         extraActions()
-                        PrimaryButton(saveLabel, onSave, Modifier.weight(1f), loading = saving, large = true, icon = saveIcon, bold = saveBold)
+                        PrimaryButton(saveLabel, onSave, Modifier.weight(1f), loading = saving, large = true, icon = saveIcon)
                     }
                 } else {
                     extraActions?.invoke()
-                    PrimaryButton(saveLabel, onSave, loading = saving, large = true, icon = saveIcon, bold = saveBold)
+                    PrimaryButton(saveLabel, onSave, loading = saving, large = true, icon = saveIcon)
                 }
             }
         }
@@ -97,19 +100,31 @@ private val Color0 = androidx.compose.ui.graphics.Color.Transparent
 fun IconPicker(selected: String, options: List<String>, color: String, onPick: (String) -> Unit) {
     val c = Spent.colors
     val sw = swatchFor(color, c.isDark)
+    var library by remember { mutableStateOf(false) }
+    // A choice made in the library stays on the row, so it can be seen as selected.
+    val shown = if (selected in options) options else listOf(selected) + options
     ChipFlow {
-        options.forEach { name ->
+        shown.forEach { name ->
             val on = name == selected
             Box(
                 Modifier
                     .size(46.dp)
-                    .background(if (on) sw.bg else c.surface2, RoundedCornerShape(15.dp))
+                    .background(if (on) sw.bg else c.surface3, RoundedCornerShape(15.dp))
                     .border(if (on) 2.dp else 0.dp, if (on) c.accent else Color0, RoundedCornerShape(15.dp))
                     .pressable({ onPick(name) }, scaleTo = 0.92f),
                 contentAlignment = Alignment.Center,
             ) { LucideIcon(name, size = 22.dp, tint = if (on) sw.fg else c.textSecondary) }
         }
+        Column(
+            Modifier.spoken("More icons").size(46.dp).border(2.dp, c.accentBorder, RoundedCornerShape(15.dp)).pressable({ library = true }, scaleTo = 0.92f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            LucideIcon("layout-grid", size = 18.dp, tint = c.textSecondary)
+            Text("More", color = c.textSecondary, fontSize = 9.sp, lineHeight = 11.sp, fontWeight = FontWeight.Bold)
+        }
     }
+    if (library) IconLibrarySheet(selected, color, onPick = { library = false; onPick(it) }, onDismiss = { library = false })
 }
 
 /** A grouped card of rows with hairlines between them (settings lists). */
@@ -145,6 +160,6 @@ fun SheetTitleRow(title: String, onClose: () -> Unit) {
     val c = Spent.colors
     Row(Modifier.fillMaxWidth().padding(top = 11.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(title, color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.4).sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        SquareIconButton("x", "Close", onClose)
+        SquareIconButton("x", "Close", { closeSheet(onClose) })
     }
 }

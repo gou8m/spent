@@ -14,6 +14,11 @@ export class EmailNotVerifiedError extends CredentialsSignin {
   code = "email-not-verified";
 }
 
+/** Thrown from `authorize` when the password is correct but the account is waiting out its 30-day deletion hold. */
+export class DeletionPendingError extends CredentialsSignin {
+  code = "deletion-pending";
+}
+
 /** Thrown from `authorize` when too many sign-in attempts were made for this email or from this address. */
 export class TooManyAttemptsError extends CredentialsSignin {
   code = "too-many-attempts";
@@ -49,6 +54,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         if (!valid) return null;
 
         if (!user.emailVerified) throw new EmailNotVerifiedError();
+        if (user.deletionDueAt) throw new DeletionPendingError();
 
         return { id: user.id, email: user.email, name: user.name };
       },
@@ -62,6 +68,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       if (account?.provider === "google" && profile?.email) {
         const email = (profile.email as string).toLowerCase();
         let dbUser = await prisma.user.findUnique({ where: { email } });
+
+        if (dbUser?.deletionDueAt) {
+          // In its 30-day hold: no session is made here; the person restores the account from the app.
+          token.id = undefined;
+          return token;
+        }
 
         if (!dbUser) {
           dbUser = await prisma.user.create({

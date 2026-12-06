@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { runAsApiUser } from "@/lib/api/context";
 import { verifyAccessToken } from "@/lib/api/tokens";
+import { prisma } from "@/lib/db";
 
 export function json(data: unknown, status = 200) {
   return NextResponse.json(data, { status, headers: { "Cache-Control": "no-store" } });
@@ -24,6 +25,9 @@ export function authedRoute<P = Record<string, string>>(
   return async (req: NextRequest, ctx: { params: Promise<P> }): Promise<Response> => {
     const userId = await bearerUserId(req);
     if (!userId) return json({ error: "Unauthorized" }, 401);
+    // An account in its 30-day deletion hold is closed to the app even while an old access token is still valid.
+    const hold = await prisma.user.findUnique({ where: { id: userId }, select: { deletionDueAt: true } });
+    if (!hold || hold.deletionDueAt) return json({ error: "This account is scheduled for deletion." }, 401);
     try {
       const params = await ctx.params;
       return await runAsApiUser(userId, () => handler(req, { userId, params }));

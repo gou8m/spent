@@ -1,5 +1,10 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.spoken
+import app.spent.ui.components.closeSheet
+import app.spent.ui.components.card
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import app.spent.ui.components.LucideIcon
 import app.spent.data.toMinor
 import app.spent.ui.components.SelectField
@@ -112,13 +117,18 @@ fun RecurringScreen(container: AppContainer, onBack: () -> Unit) {
     var adding by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf<DueConfirmation?>(null) }
     var tab by remember { mutableStateOf("all") }
-    val sky = if (c.isDark) Color(0xFF0F1D2B) else Color(0xFFC4E4FF)
-    val skyText = if (c.isDark) Color(0xFFCFE8FF) else Color(0xFF123049)
-    val skyText2 = if (c.isDark) Color(0xFFA9CBE8) else Color(0xFF26506F)
+    val sky = c.infoSubtle
+    val skyText = c.textPrimary
+    val skyText2 = c.textSecondary
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         item(key = "head") { BackHeader("Recurring", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) { SquareIconButton("plus", "New recurring", { adding = true }, filled = true) } }
-        if (data == null) {
+        if (state.stale) {
+            item(key = "stale") { StaleBanner(state.offline, state.refreshing, { container.repo.recurring.refresh() }, Modifier.padding(horizontal = 20.dp)) }
+        }
+        if (state.failed) {
+            item(key = "failed") { LoadFailed(state.error, { container.repo.recurring.refresh() }) }
+        } else if (data == null) {
             items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(84.dp)) }
         } else {
             if (data.due.isNotEmpty()) {
@@ -153,7 +163,7 @@ fun RecurringScreen(container: AppContainer, onBack: () -> Unit) {
                         Text("Committed each month", color = skyText2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         Text(formatMoney(committed, currency), color = skyText, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                         Text(
-                            "${bills.size} ${if (bills.size == 1) "recurring item" else "recurring items"}" + (if (nextDue != null) " · next due " + (if (nextDue == 0L) "today" else if (nextDue == 1L) "tomorrow" else "in $nextDue days") else ""),
+                            "${bills.size} ${if (bills.size == 1) "bill" else "bills"}" + (if (nextDue != null) " · next due " + (if (nextDue == 0L) "today" else if (nextDue == 1L) "tomorrow" else "in $nextDue days") else ""),
                             color = skyText2, fontSize = 15.sp, fontWeight = FontWeight.Medium,
                         )
                     }
@@ -195,11 +205,11 @@ private fun RecurringCard(r: Recurring, index: Int = 0, onClick: () -> Unit) {
         else -> Triple(r.nextOccurrence.toLocalDate().fmtShort(), null, c.textSecondary)
     }
     Row(
-        Modifier.fillMaxWidth().fadeUpOnAppear(index).alpha(if (r.isActive) 1f else 0.6f).clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().fadeUpOnAppear(index).alpha(if (r.isActive) 1f else 0.6f).card(RoundedCornerShape(22.dp)).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        IconChip(r.category?.icon ?: "repeat", r.category?.color ?: "slate", size = 52.dp, flat = true)
+        IconChip(r.category?.icon ?: "repeat", r.category?.color ?: "slate", size = 52.dp)
         Column(Modifier.weight(1f)) {
             Text(r.title, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${frequencyLabel(r)} · ${r.account?.name.orEmpty()}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -223,7 +233,7 @@ internal fun RecurringDetails(container: AppContainer, r: Recurring, onClose: ()
         scope.launch {
             val problem = container.repo.act(name, *args)
             busy = false
-            if (problem != null) error = problem else onClose()
+            if (problem != null) error = problem else closeSheet(onClose)
         }
     }
     val rows = buildList {
@@ -244,7 +254,7 @@ internal fun RecurringDetails(container: AppContainer, r: Recurring, onClose: ()
                     Text(formatMoney(if (r.type == "EXPENSE") -r.amount else r.amount, r.currency, signed = r.type == "INCOME"), color = if (r.type == "INCOME") c.income else c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface2).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.fillMaxWidth().card(RoundedCornerShape(24.dp)).padding(horizontal = 18.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 rows.forEach { (k, v) ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(k, color = c.textSecondary, fontSize = 14.sp)
@@ -297,7 +307,7 @@ private fun ConfirmDueSheet(container: AppContainer, due: DueConfirmation, waiti
                 error = problem
             } else {
                 toast(context, if (newAmount == null) "${due.title} confirmed" else "${due.title} saved")
-                onClose()
+                closeSheet(onClose)
             }
         }
     }
@@ -338,7 +348,7 @@ private fun ConfirmDueSheet(container: AppContainer, due: DueConfirmation, waiti
                 color = c.textSecondary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 12.dp).pressable(onClose, scaleTo = 0.95f).padding(4.dp),
+                modifier = Modifier.padding(top = 12.dp).pressable({ closeSheet(onClose) }, scaleTo = 0.95f).padding(4.dp),
             )
         }
     }
@@ -351,7 +361,7 @@ private fun ChoiceCard(icon: String, title: String, hint: String?, options: List
     val shape = RoundedCornerShape(22.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(c.accentSubtle).border(1.dp, c.accentBorder, shape).padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = c.accentHover) }
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = c.accentHover) }
             Column(Modifier.weight(1f)) {
                 Text(title, color = c.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
                 if (hint != null) Text(hint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
@@ -361,7 +371,7 @@ private fun ChoiceCard(icon: String, title: String, hint: String?, options: List
             options.forEach { (v, label, note) ->
                 val on = v == value
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.accent else c.surface).pressable({ onPick(v) }, scaleTo = 0.98f).padding(horizontal = 16.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(if (on) c.accent else c.surface3).pressable({ onPick(v) }, scaleTo = 0.98f).padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -380,7 +390,7 @@ private fun PromptCard(icon: String, title: String, hint: String, primaryLabel: 
     val shape = RoundedCornerShape(22.dp)
     Column(Modifier.fillMaxWidth().clip(shape).background(if (green) c.accentSubtle else c.warningSubtle).border(1.dp, if (green) c.accentBorder else c.warning.copy(alpha = 0.3f), shape).padding(16.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = if (green) c.accentHover else c.warning) }
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = if (green) c.accentHover else c.warning) }
             Column(Modifier.weight(1f)) {
                 Text(title, color = c.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Text(hint, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
@@ -388,7 +398,7 @@ private fun PromptCard(icon: String, title: String, hint: String, primaryLabel: 
         }
         Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.accent).pressable(onPrimary, scaleTo = 0.97f), contentAlignment = Alignment.Center) { Text(primaryLabel, color = c.textOnAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.surface).pressable(onSecondary, scaleTo = 0.97f), contentAlignment = Alignment.Center) { Text(secondaryLabel, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            Box(Modifier.weight(1f).height(44.dp).clip(CircleShape).background(c.surface3).pressable(onSecondary, scaleTo = 0.97f), contentAlignment = Alignment.Center) { Text(secondaryLabel, color = c.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }
@@ -507,7 +517,7 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
                 error = problem
             } else {
                 toast(context, if (editing != null) "Recurring transaction updated" else "Recurring transaction created")
-                onSaved()
+                closeSheet(onSaved)
             }
         }
     }
@@ -521,6 +531,7 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
         error = error,
         height = 680,
     ) {
+        BootstrapNotice(container)
         Segmented(listOf("EXPENSE" to "Expense", "INCOME" to "Income"), type, { type = it; categoryId = null; hint = null })
         PillField("Title", title, { title = it }, placeholder = "e.g. Rent, Netflix, Salary", error = errors["title"])
         hint?.let { h ->
@@ -604,7 +615,7 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
                 if (it == "NO") step = "done"
             }
             if (bonusOn) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp)) {
+                Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(16.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         AmountField(bonus, { bonus = it }, currency, Modifier.weight(1f), label = "Bonus amount", big = false, error = errors["bonusAmount"])
                         PillField("Every (months)", bonusEvery, { bonusEvery = it.filter { ch -> ch.isDigit() } }, Modifier.weight(1f), keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, error = errors["bonusEveryMonths"])
@@ -619,13 +630,13 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
                 if (monthly) DAY_RULE_LABELS[dayRule] ?: dayRule else FREQUENCIES.firstOrNull { it.first == frequency }?.second ?: frequency,
                 if (varies) "Ask me each time" else "Same amount",
             ) + (if (type == "INCOME" && monthly) listOf(if (bonusOn && bonus.isNotEmpty()) "Bonus ${formatMoney(bonusMinor, currency)} every ${bonusEvery.ifEmpty { "3" }} months" else "No bonus") else emptyList())
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("calendar-clock", size = 20.dp, tint = c.accentHover) }
+            Row(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("calendar-clock", size = 20.dp, tint = c.accentHover) }
                 Column(Modifier.weight(1f)) {
                     Text("Schedule", color = c.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold)
                     Text(summary.joinToString(" · "), color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
                 }
-                Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable({ step = "day" }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 16.dp, tint = c.textSecondary) }
+                Box(Modifier.spoken("Close").size(36.dp).clip(CircleShape).background(c.surface3).pressable({ step = "day" }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 16.dp, tint = c.textSecondary) }
             }
         }
         if (errors["bonusAmount"] != null && shown != "bonus") Text(errors["bonusAmount"]!!, color = c.expense, fontSize = 13.sp)
@@ -634,7 +645,7 @@ fun RecurringFormSheet(container: AppContainer, editing: Recurring?, onClose: ()
             if (errors["endDate"] != null) Text(errors["endDate"]!!, color = c.expense, fontSize = 13.sp, modifier = Modifier.padding(start = 4.dp))
         }
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(20.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 8.dp),
+            Modifier.fillMaxWidth().heightIn(min = 60.dp).card(RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

@@ -1,5 +1,12 @@
 package app.spent.ui.screens
 
+import app.spent.platform.BackupFolder
+import androidx.compose.ui.text.style.TextOverflow
+import app.spent.data.groupAlerts
+import app.spent.ui.components.card
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.style.TextAlign
@@ -60,7 +67,7 @@ import kotlinx.coroutines.withContext
 
 /** Download a full backup to a file you choose, restore from one, or start over. Same file format as the website. */
 @Composable
-fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
+fun BackupScreen(container: AppContainer, onImport: () -> Unit = {}, onBack: () -> Unit) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -86,11 +93,28 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
             busy = false
         }
     }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+    val pick = rememberLauncherForActivityResult(remember { BackupFolder.OpenFrom { BackupFolder.current(context, container.prefs) } }) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             val text = withContext(Dispatchers.IO) { runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.readText() }.getOrNull() }
             if (text.isNullOrBlank()) message = "That file could not be read." else pendingRestore = text
+        }
+    }
+
+    /** Straight into the allowed folder; without one (or if it is gone), the person chooses where. */
+    fun download() {
+        val name = "spent-backup-${LocalDate.now()}.json"
+        val folder = BackupFolder.current(context, container.prefs) ?: return save.launch(name)
+        busy = true
+        scope.launch {
+            try {
+                val json = container.api.query("backup").toString()
+                val saved = withContext(Dispatchers.IO) { BackupFolder.save(context, folder, name, "application/json", json.toByteArray()) }
+                if (saved) message = "Backup saved to your backup folder." else save.launch(name)
+            } catch (e: ApiException) {
+                message = e.message
+            }
+            busy = false
         }
     }
 
@@ -100,12 +124,17 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
             OptionCard(
                 icon = "shield-check", kicker = "Backup", title = "A full copy of your data", text = null,
                 button = if (busy) "Saving\u2026" else "Download backup", buttonIcon = "download",
-                tone = OptionTone.Hero, onClick = { if (!busy) save.launch("spent-backup-${LocalDate.now()}.json") },
+                tone = OptionTone.Hero, onClick = { if (!busy) download() },
             )
+            DriveSection(container, onMessage = { message = it }, onRestoreText = { pendingRestore = it })
             OptionCard(
                 icon = "upload", kicker = null, title = "Restore from backup", text = "Replaces all your data with the file.",
                 button = "Restore", buttonIcon = "upload", tone = OptionTone.Neutral,
                 onClick = { pick.launch(arrayOf("application/json", "text/plain", "*/*")) },
+            )
+            OptionCard(
+                icon = "file-up", kicker = null, title = "Import from a CSV file", text = "Add transactions from a spreadsheet, after a preview.",
+                button = "Import", buttonIcon = "file-up", tone = OptionTone.Neutral, onClick = onImport,
             )
             OptionCard(
                 icon = "triangle-alert", kicker = null, title = "Danger zone", text = "Resets everything to a fresh start. Back up first.",
@@ -136,7 +165,7 @@ fun BackupScreen(container: AppContainer, onBack: () -> Unit) {
             saving = saving,
             error = error,
             height = 320,
-        ) { Text("Everything you have now (accounts, transactions, budgets, goals, recurring items, loans) is replaced by this file. It cannot be undone.", color = c.textSecondary, fontSize = 14.sp) }
+        ) { Text("Everything you have now (accounts, transactions, budgets, goals, recurring items, loans and groups) is replaced by this file. It cannot be undone.", color = c.textSecondary, fontSize = 14.sp) }
     }
     if (confirmClear) {
         var typed by remember { mutableStateOf("") }
@@ -194,6 +223,7 @@ fun NotificationsScreen(container: AppContainer, onNavigate: (String) -> Unit = 
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val boot = bootstrapData(container)
+    val bootState by container.repo.bootstrap.state.collectAsStateWithLifecycle()
     var cleared by remember { mutableStateOf(setOf<String>()) }
     var clearing by remember { mutableStateOf(false) }
     val fresh = boot?.notifications.orEmpty()
@@ -202,10 +232,6 @@ fun NotificationsScreen(container: AppContainer, onNavigate: (String) -> Unit = 
     LaunchedEffect(fresh) { fresh.firstOrNull { it.id == "welcome" }?.let { welcome = it } }
     val all = fresh + listOfNotNull(welcome).filter { w -> fresh.none { it.id == w.id } }
     val list = all.filter { it.id !in cleared }
-    val sky = if (c.isDark) Color(0xFF0F1D2B) else Color(0xFFC4E4FF)
-    val skyText = if (c.isDark) Color(0xFFCFE8FF) else Color(0xFF123049)
-    val skyText2 = if (c.isDark) Color(0xFFA9CBE8) else Color(0xFF26506F)
-
     // The welcome note is a one-off: marked read the first time the list is opened.
     LaunchedEffect(all.any { it.id == "welcome" }) {
         if (all.any { it.id == "welcome" }) container.repo.act("markNotificationsReadAction", listOf("welcome"))
@@ -232,68 +258,47 @@ fun NotificationsScreen(container: AppContainer, onNavigate: (String) -> Unit = 
                 }
             }
         }
-        if (list.isEmpty()) {
-            item { Text("You're all caught up.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 40.dp)) }
+        if (bootState.stale) {
+            item(key = "stale") { StaleBanner(bootState.offline, bootState.refreshing, { container.repo.bootstrap.refresh() }, Modifier.padding(horizontal = 20.dp)) }
         }
-        items(list, key = { it.id }) { n ->
-            val card = when (n.color) { "rose" -> c.expenseSubtle; "blue" -> sky; else -> c.surface2 }
-            val title = when (n.color) { "rose" -> c.expense; "blue" -> skyText; else -> c.textPrimary }
-            val body = when (n.color) { "rose" -> c.expense.copy(alpha = 0.8f); "blue" -> skyText2; else -> c.textSecondary }
-            val dot = if (n.color == "rose") c.expense else c.accent
-            val route = routeFor(n.href)
-            Row(
-                Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(card)
-                    .then(if (route != null) Modifier.pressable({ onNavigate(route) }, scaleTo = 0.99f) else Modifier).padding(14.dp),
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { IconChip(n.icon, n.color, size = 32.dp, flat = true) }
-                Column(Modifier.weight(1f)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(n.title, color = title, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        if (!n.read) Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
+        if (bootState.failed) {
+            item(key = "failed") { LoadFailed(bootState.error, { container.repo.bootstrap.refresh() }) }
+        } else if (boot == null) {
+            item(key = "wait") { app.spent.ui.components.Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(84.dp)) }
+        } else if (list.isEmpty()) {
+            item { app.spent.ui.components.EmptyState("bell-ring", "You're all caught up", "Bills, loans, budgets and goals will show here when they need you.") }
+        }
+        groupAlerts(list).forEach { (heading, alerts) ->
+            item(key = "h$heading") { app.spent.ui.components.SectionLabel(heading, Modifier.padding(start = 24.dp, top = 8.dp)) }
+            item(key = "g$heading") {
+                Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(22.dp))) {
+                    alerts.forEachIndexed { i, n ->
+                        if (i > 0) app.spent.ui.components.RowDivider(16.dp)
+                        AlertRow(n, routeFor(n.href), onNavigate)
                     }
-                    if (n.description.isNotBlank()) Text(n.description, color = body, fontSize = 13.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 2.dp))
                 }
             }
         }
     }
 }
 
-/** The page tiles behind the Home menu button: every page that is not a bottom tab, A to Z, three across. */
+/** One alert inside its group's card; a tap goes to what it is about. */
 @Composable
-fun MenuSheet(onClose: () -> Unit, onPick: (String) -> Unit) {
+private fun AlertRow(n: app.spent.data.AppNotification, route: String?, onNavigate: (String) -> Unit) {
     val c = Spent.colors
-    app.spent.ui.components.SpentSheet(onDismiss = onClose) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp)) {
-            app.spent.ui.components.SheetTitleRow("Menu", onClose)
-            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(
-                    Triple("budgets", "Budgets", "calculator"),
-                    Triple("calendar", "Calendar", "calendar-days"),
-                    Triple("categories", "Categories", "tags"),
-                    Triple("goals", "Goals", "target"),
-                    Triple("recurring", "Recurring", "repeat"),
-                    Triple("reports", "Reports", "file-text"),
-                ).chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { (route, label, icon) ->
-                            Column(
-                                Modifier.weight(1f).aspectRatio(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable({ onPick(route) }, scaleTo = 0.97f).padding(horizontal = 6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
-                            ) {
-                                Box(Modifier.size(48.dp).clip(RoundedCornerShape(16.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 24.dp, tint = c.accent) }
-                                Text(label, color = c.textPrimary, fontSize = 13.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                            }
-                        }
-                    }
-                }
-            }
+    Row(
+        Modifier.fillMaxWidth().then(if (route != null) Modifier.pressable({ onNavigate(route) }, scaleTo = 0.99f) else Modifier).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        IconChip(n.icon, n.color, size = 42.dp)
+        Column(Modifier.weight(1f)) {
+            Text(n.title, color = c.textPrimary, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (n.description.isNotBlank()) Text(n.description, color = c.textSecondary, fontSize = 13.sp, lineHeight = 17.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
+        if (!n.read) Box(Modifier.size(9.dp).clip(CircleShape).background(c.accent))
     }
 }
-
 
 private enum class OptionTone { Hero, Neutral, Danger }
 
@@ -305,12 +310,12 @@ private enum class OptionTone { Hero, Neutral, Danger }
 private fun OptionCard(icon: String, kicker: String?, title: String, text: String?, button: String, buttonIcon: String, tone: OptionTone, onClick: () -> Unit) {
     val c = Spent.colors
     val shape = RoundedCornerShape(26.dp)
-    val bg = when (tone) { OptionTone.Hero -> Modifier.background(c.heroBrush, shape); OptionTone.Neutral -> Modifier.background(c.surface2, shape); OptionTone.Danger -> Modifier.background(c.expenseSubtle, shape) }
+    val bg = when (tone) { OptionTone.Hero -> Modifier.background(c.heroBrush, shape); OptionTone.Neutral -> Modifier.card(shape); OptionTone.Danger -> Modifier.background(c.expenseSubtle, shape) }
     val titleColor = when (tone) { OptionTone.Hero -> c.heroText; OptionTone.Neutral -> c.textPrimary; OptionTone.Danger -> c.expense }
     val textColor = when (tone) { OptionTone.Hero -> c.heroTextSecondary; OptionTone.Neutral -> c.textSecondary; OptionTone.Danger -> c.expense.copy(alpha = 0.85f) }
-    val tileBg = when (tone) { OptionTone.Hero -> Color.White.copy(alpha = 0.2f); OptionTone.Neutral -> c.surface; OptionTone.Danger -> c.surface }
+    val tileBg = when (tone) { OptionTone.Hero -> Color.White.copy(alpha = 0.2f); OptionTone.Neutral -> c.surface3; OptionTone.Danger -> c.surface3 }
     val tileFg = when (tone) { OptionTone.Hero -> c.heroText; OptionTone.Neutral -> c.accent; OptionTone.Danger -> c.expense }
-    val pillBg = when (tone) { OptionTone.Hero -> Color.White.copy(alpha = 0.2f); else -> c.surface }
+    val pillBg = when (tone) { OptionTone.Hero -> Color.White.copy(alpha = 0.2f); else -> c.surface3 }
     val pillFg = when (tone) { OptionTone.Hero -> c.heroText; OptionTone.Neutral -> c.textPrimary; OptionTone.Danger -> c.expense }
     Column(Modifier.fillMaxWidth().then(bg).padding(20.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

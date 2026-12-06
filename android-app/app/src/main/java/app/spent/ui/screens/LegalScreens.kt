@@ -1,5 +1,6 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.card
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -169,7 +170,7 @@ private fun para(text: String) = LegalPara(text)
 private fun sec(heading: String?, vararg blocks: LegalBlock) = LegalSection(heading, blocks.toList())
 
 private val TERMS_SECTIONS = listOf(
-    sec(null, para("Spent (“the app,” “we,” “us”) is a personal finance tracker: you manually record accounts, transactions, categories, budgets, goals, recurring bills, and loans so you can see where your money goes. By creating an account or using Spent, on the website or in the Android app, you agree to these terms.")),
+    sec(null, para("Spent (“the app,” “we,” “us”) is a personal finance tracker: you manually record accounts, transactions, categories, budgets, goals, recurring bills, and loans so you can see where your money goes. By creating an account or using Spent in the Android app, you agree to these terms.")),
     sec(
         "What Spent is (and isn’t)",
         para("Spent does not connect to your bank, card, or brokerage accounts, and it does not move, hold, or have access to your actual money. Every account balance and transaction in the app is something you (or a backup file you restore) entered by hand. Currency conversion figures shown for cross-currency transfers use a third-party exchange-rate feed for reference only and are not guaranteed to match the rate your bank or card issuer actually applies."),
@@ -178,7 +179,7 @@ private val TERMS_SECTIONS = listOf(
     ),
     sec(
         "The Android app",
-        para("Spent is also an Android app, installed from our website or a store. It uses the same account and the same data as the website, and these terms apply to both. On top of what the website does, the app keeps a few things on your phone: a sign-in token protected by the Android Keystore, a local copy of your own data so it opens quickly and works without a connection, and a queue of entries you saved while offline, which are sent when you are back online. It also offers an optional App lock, which uses your phone’s fingerprint, face or screen lock, and optional alerts shown on your phone. Our [[privacy|Privacy Policy]] explains each of these."),
+        para("Spent is an Android app, installed from our website or from Google Play. These terms apply to the app and to our website. The app keeps a few things on your phone: a sign-in token protected by the Android Keystore, a local copy of your own data so it opens quickly and works without a connection, and a queue of entries you saved while offline, which are sent when you are back online. It also offers an optional App lock, which uses your phone’s fingerprint, face or screen lock, optional alerts on your phone (sent through Google’s Firebase Cloud Messaging), and an optional backup folder. Alerts are a convenience: whether and when one arrives depends on your phone and on Google’s service, so a missing alert does not make a bill any less due. Our [[privacy|Privacy Policy]] explains each of these."),
     ),
     sec(
         "Your account",
@@ -190,7 +191,7 @@ private val TERMS_SECTIONS = listOf(
     ),
     sec(
         "Your data",
-        para("You own the financial data you enter. We don’t claim any rights to it beyond what’s needed to run the app and provide support. You can download a full backup of your data at any time from Settings → Backup & restore, clear all of it from the same page, and delete your account yourself from Settings → Delete account, on the website or in the Android app — see our [[privacy|Privacy Policy]]."),
+        para("You own the financial data you enter. We don’t claim any rights to it beyond what’s needed to run the app and provide support. You can download a full backup of your data at any time from Settings → Backup & restore, clear all of it from the same page, and delete your account yourself from Settings → Delete account in the Android app — see our [[privacy|Privacy Policy]]."),
     ),
     sec(
         "Statements and exports",
@@ -202,7 +203,7 @@ private val TERMS_SECTIONS = listOf(
     ),
     sec(
         "Ending your use",
-        para("You can stop using Spent at any time. To delete your account, go to Settings → Delete account, on the website or in the Android app, and type your email to confirm. Everything in your account is then removed permanently and immediately, your sign-ins end, and it cannot be undone. Backups and statements you downloaded stay with you. If you can’t sign in, email [[mail]] and ask us to delete your account."),
+        para("You can stop using Spent at any time. To delete your account, go to Settings → Delete account in the Android app, and type your email to confirm. Your account closes at once and your sign-ins end. We keep your data for 30 days in case you change your mind; sign in within that time to restore it, or choose Delete now to remove it immediately. After 30 days everything is removed permanently and cannot be recovered. Backups and statements you downloaded, and copies in your own Google Drive, stay with you. If you can’t sign in, email [[mail]] and ask us to delete your account."),
         para("We may suspend or end access for serious or repeated breaches of these terms, and we will give notice where that is practical. We may also change or retire features as the app evolves, and will try to give you time to export your data first."),
     ),
     sec(
@@ -231,31 +232,34 @@ private val PRIVACY_SECTIONS = listOf(
     ),
     sec(
         "The Android app",
-        para("The Android app talks to the same servers as the website and collects nothing extra about you. It keeps these things on your phone:"),
+        para("The Android app talks to our servers and collects nothing extra about you. It keeps these things on your phone:"),
         LegalBullets(
             listOf(
                 "**Sign-in** — a refresh token that keeps you signed in, encrypted with a key held in the Android Keystore. It is removed when you sign out or delete your account.",
                 "**A local copy of your data** — the screens you open are saved on your phone so the app opens quickly and works without a connection. It holds only your own data and is cleared when you sign out.",
                 "**Unsent entries** — transactions you save while offline wait on your phone and are sent when you are back online.",
                 "**App lock (optional)** — uses your phone’s fingerprint, face or screen lock. The check happens on your phone; your fingerprint, face or PIN never reaches us and never leaves your device.",
-                "**Alerts on your phone (optional)** — every few hours the app checks for the same alerts the website shows and displays them as notifications. They are created on your phone, there is no push service, and the notification permission is optional.",
+                "**Backup folder (optional)** — if you choose one, Spent can save backup files into that folder and open them from it. It cannot see anything else on your phone, and you can say no.",
+                "**Google Drive backup (optional)** — if you turn it on, Spent asks Google for access to files it creates itself (the “drive.file” permission) and saves daily, weekly or monthly backup copies into a folder called Spent in your own Google Drive. Spent cannot see any other file in your Drive. You can turn it off at any time in Backup & restore, or remove the access in your Google account; copies already in your Drive stay yours.",
+                "**Alerts on your phone (optional)** — if you allow notifications, we send reminders to your phone through Google’s Firebase Cloud Messaging, and the app also checks for them every few hours. We store a device token so messages reach your phone; it is removed when you sign out or turn alerts off. Notifications never contain amounts or names. No analytics are collected.",
+                "**Report a problem (optional)** — opens an email to our support address with the app and phone details and the last crash, which you can read and change before sending. Nothing is sent automatically.",
                 "**What the app does not use** — no analytics or advertising SDKs, and no access to your SMS, contacts, location or camera.",
             ),
         ),
     ),
     sec(
         "How we use it",
-        para("Solely to run the app for you: showing your data back to you, sending account emails you’ve triggered (email verification, password reset, email-change confirmation), and calculating things like balances, budget progress, reports, in-app reminders, budget warnings, and category suggestions. Reminders are shown inside the app (and, if you turn them on, as notifications created on your phone by the Android app); we do not send push messages, SMS, or reminder emails. We don’t use your data for advertising, and we don’t build any profile of you beyond what the app needs to function."),
+        para("Solely to run the app for you: showing your data back to you, sending account emails you’ve triggered (email verification, password reset, email-change confirmation), and calculating things like balances, budget progress, reports, in-app reminders, budget warnings, and category suggestions. Reminders are shown inside the app (and, if you turn them on, as notifications sent to your phone, with no amounts or names in them); we do not send SMS or reminder emails. We don’t use your data for advertising, and we don’t build any profile of you beyond what the app needs to function."),
     ),
     sec(
         "Who else sees it",
         para("A few service providers process data on our behalf, strictly to run the app:"),
         LegalBullets(
             listOf(
-                "**Supabase** — hosts our database (in Seoul, South Korea), where your account and financial data live.",
+                "**Supabase** — hosts our database (in Mumbai, India), where your account and financial data live.",
                 "**Vercel** — hosts the app itself.",
                 "**Resend** — delivers our transactional emails (verification, password reset).",
-                "**Google** — if you choose to sign in with Google. Our emails also load the Plus Jakarta Sans font from Google Fonts, so your email app may contact Google when it displays one.",
+                "**Google** — delivers phone notifications (Firebase Cloud Messaging), and signs you in if you choose to sign in with Google.",
                 "**Frankfurter (ECB exchange rates)** — when you record a transfer between accounts in different currencies, we look up a reference rate by currency code only; no personal or account data is sent.",
             ),
         ),
@@ -276,13 +280,13 @@ private val PRIVACY_SECTIONS = listOf(
                 "**Export** — download a full backup of your data anytime from Settings → Backup & restore, or a PDF statement for a period you choose from Settings → Data. Statements are generated on request and we do not store them.",
                 "**Correct** — edit your name, email, currency, and entries directly in the app.",
                 "**Clear** — wipe all your financial data yourself from Settings → Backup & restore → Clear all data. Your login and settings stay.",
-                "**Delete** — go to Settings → Delete account, on the website or in the Android app, and type your email to confirm. Your account and everything in it is permanently removed straight away. If you can’t sign in, email us at [[mail]] and we will delete it for you by hand.",
+                "**Delete** — go to Settings → Delete account in the Android app, and type your email to confirm. Your account closes at once. After 30 days (or straight away if you choose Delete now) your account and everything in it is permanently removed; within those 30 days you can sign in and restore it. If you can’t sign in, email us at [[mail]] and we will delete it for you by hand.",
             ),
         ),
     ),
     sec(
         "Data retention",
-        para("We keep your data for as long as your account is active. When you delete your account, everything linked to it — accounts, transactions, categories, budgets, goals, recurring bills, loans, people, shared-expense groups, and your sign-ins and tokens — is removed from our production database at once, and you are signed out. Backups and statements you downloaded stay with you. If you ask us by email instead, we do the same by hand; our own database backups age out on their normal schedule afterward."),
+        para("We keep your data for as long as your account is active. When you delete your account, everything linked to it — accounts, transactions, categories, budgets, goals, recurring bills, loans, people, shared-expense groups, and your sign-ins and tokens — is removed from our production database after a 30-day hold (or at once if you choose Delete now), and you are signed out when you ask. During the hold the data is kept untouched and is not used for anything. Backups and statements you downloaded, and copies in your own Google Drive, stay with you. If you ask us by email instead, we do the same by hand; our own database backups age out on their normal schedule afterward."),
     ),
     sec(
         "Children",
@@ -301,7 +305,7 @@ private val PRIVACY_SECTIONS = listOf(
 private val ACCEPTABLE_USE_SECTIONS = listOf(
     sec(
         null,
-        para("Keep it simple: use Spent, on the website or in the Android app, to track your own finances, and don’t use it to harm the service or anyone else. Specifically, don’t:"),
+        para("Keep it simple: use Spent in the Android app, to track your own finances, and don’t use it to harm the service or anyone else. Specifically, don’t:"),
         LegalBullets(
             listOf(
                 "Use Spent for anything unlawful, or to store or process data you don’t have the right to.",
@@ -322,15 +326,15 @@ private val ACCEPTABLE_USE_SECTIONS = listOf(
 
 @Composable
 fun TermsScreen(onBack: () -> Unit, onOpen: ((LegalPage) -> Unit)? = null) =
-    LegalScreen("Terms of Service", TERMS_SECTIONS, onBack, lastUpdated = "November 29, 2026", current = LegalPage.TERMS, onOpen = onOpen)
+    LegalScreen("Terms of Service", TERMS_SECTIONS, onBack, lastUpdated = "December 6, 2026", current = LegalPage.TERMS, onOpen = onOpen)
 
 @Composable
 fun PrivacyScreen(onBack: () -> Unit, onOpen: ((LegalPage) -> Unit)? = null) =
-    LegalScreen("Privacy Policy", PRIVACY_SECTIONS, onBack, lastUpdated = "November 29, 2026", current = LegalPage.PRIVACY, onOpen = onOpen)
+    LegalScreen("Privacy Policy", PRIVACY_SECTIONS, onBack, lastUpdated = "December 6, 2026", current = LegalPage.PRIVACY, onOpen = onOpen)
 
 @Composable
 fun AcceptableUseScreen(onBack: () -> Unit, onOpen: ((LegalPage) -> Unit)? = null) =
-    LegalScreen("Acceptable Use Policy", ACCEPTABLE_USE_SECTIONS, onBack, lastUpdated = "November 29, 2026", current = LegalPage.ACCEPTABLE_USE, onOpen = onOpen)
+    LegalScreen("Acceptable Use Policy", ACCEPTABLE_USE_SECTIONS, onBack, lastUpdated = "December 6, 2026", current = LegalPage.ACCEPTABLE_USE, onOpen = onOpen)
 
 /** The web contact page: a short note, the support address with Copy and Write an email, and the security line. */
 @Composable
@@ -346,7 +350,7 @@ fun ContactUsScreen(onBack: () -> Unit, onOpen: ((LegalPage) -> Unit)? = null) {
         intro = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("Questions, feedback, a bug you ran into, or a request about your account or data — all of it goes to the same place. We read every email and reply from a real person, not a ticket bot.", color = c.textSecondary, fontSize = 14.5.sp, lineHeight = 21.sp)
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.surface2).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(Modifier.fillMaxWidth().card(RoundedCornerShape(28.dp)).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column {
                         Text("Email", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                         Text(SUPPORT_EMAIL, color = c.textSecondary, fontSize = 14.sp, modifier = Modifier.padding(top = 2.dp))
@@ -355,7 +359,7 @@ fun ContactUsScreen(onBack: () -> Unit, onOpen: ((LegalPage) -> Unit)? = null) {
                     SecondaryButton("Copy", { legalCopy(context) }, Modifier.fillMaxWidth(), icon = "copy", onCard = true)
                 }
                 Text("Reporting a security issue? Please email us directly rather than filing it publicly — we’ll acknowledge and fix it as quickly as we can.", color = c.textSecondary, fontSize = 14.5.sp, lineHeight = 22.sp)
-                Text("To delete your account, use Settings → Delete account on the website or in the Android app. If you can’t sign in, email us and ask us to delete it.", color = c.textSecondary, fontSize = 14.5.sp, lineHeight = 22.sp)
+                Text("To delete your account, use Settings → Delete account in the Android app. If you can’t sign in, email us and ask us to delete it.", color = c.textSecondary, fontSize = 14.5.sp, lineHeight = 22.sp)
             }
         },
     )

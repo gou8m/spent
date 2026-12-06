@@ -1,5 +1,9 @@
 package app.spent.ui.screens
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -8,8 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,7 +40,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -48,25 +49,27 @@ import app.spent.ui.components.pressable
 import kotlinx.coroutines.launch
 
 // The walk-through uses its own fixed palette so it looks the same in every theme (same as the website /get-started).
-private val Ink = Color(0xFF14231A)
-private val InkSoft = Color(0xFF4A5D50)
-private val Green = Color(0xFF1B6B33)
-private val Mint = Color(0xFFD3E5D3)
-private val Field = Color(0xFFE8EEE9)
+private val Ink = Color(0xFF101320)
+private val InkSoft = Color(0xFF4B5064)
+private val Brand = Color(0xFF2654F0)
+private val Gain = Color(0xFF08754A)
+private val Tint = Color(0xFFE3EAFD)
+private val Field = Color(0xFFECEEF3)
 private val White = Color(0xFFFFFFFF)
 private val Chip = Color(0x2E7F7F7F)
 
 private class SlideDef(val top: Color, val bottom: Color, val fg: Color)
 
 private val SLIDES = listOf(
-    SlideDef(Color(0xFF2E8A4A), Color(0xFF14502A), White),
-    SlideDef(Color(0xFFD3E5D3), Color(0xFFEAF3E6), Ink),
-    SlideDef(Color(0xFFEAF3E6), Color(0xFFF4FAF2), Ink),
-    SlideDef(Color(0xFFF4FAF2), Color(0xFFE8EEE9), Ink),
-    SlideDef(Color(0xFFE8EEE9), Color(0xFFF6E7D3), Ink),
-    SlideDef(Color(0xFFF6E7D3), Color(0xFFD6E4F7), Ink),
-    SlideDef(Color(0xFF2E8A4A), Color(0xFF1B6B33), White),
+    SlideDef(Color(0xFF1B2342), Color(0xFF0F1220), White),
+    SlideDef(Color(0xFFDFE6FD), Color(0xFFF6F7FA), Ink),
+    SlideDef(Color(0xFF1B2342), Color(0xFF0F1220), White),
 )
+
+/** The blue light in the top right corner of the two dark slides. */
+private val GLOW = object : ShaderBrush() {
+    override fun createShader(size: Size) = RadialGradientShader(Offset(size.width, 0f), size.width * 1.2f, listOf(Color(0xFF3A62E8), Color(0x003A62E8)))
+}
 
 /**
  * The first-time walk-through, full screen. Slides snap into place as you scroll vertically; the colour behind
@@ -82,11 +85,11 @@ fun GetStartedScreen(onDone: () -> Unit, signedIn: Boolean = true) {
     val fg = SLIDES[active].fg
     val last = SLIDES.size - 1
 
-    Box(Modifier.fillMaxSize().background(Green)) {
+    Box(Modifier.fillMaxSize().background(SLIDES[0].bottom)) {
         // One colour layer per slide; the one for the current slide fades in over the others.
         SLIDES.forEachIndexed { i, s ->
             val a by animateFloatAsState(if (active == i) 1f else 0f, tween(700), label = "layer$i")
-            Box(Modifier.fillMaxSize().alpha(a).background(Brush.verticalGradient(listOf(s.top, s.bottom))))
+            Box(Modifier.fillMaxSize().alpha(a).background(Brush.verticalGradient(listOf(s.top, s.bottom))).then(if (s.fg == White) Modifier.background(GLOW) else Modifier))
         }
 
         VerticalPager(pager, Modifier.fillMaxSize()) { page ->
@@ -106,7 +109,7 @@ fun GetStartedScreen(onDone: () -> Unit, signedIn: Boolean = true) {
 
         // Header: wordmark and Skip or close.
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Spent.", color = fg, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.7).sp, modifier = Modifier.weight(1f))
+            Text("Spent.", color = if (fg == White) White else Brand, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.7).sp, modifier = Modifier.weight(1f))
             Box(
                 Modifier.height(40.dp).clip(CircleShape).background(Chip).pressable(onDone).padding(horizontal = if (signedIn) 11.dp else 16.dp),
                 contentAlignment = Alignment.Center,
@@ -151,7 +154,6 @@ fun GetStartedScreen(onDone: () -> Unit, signedIn: Boolean = true) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SlideContent(page: Int, signedIn: Boolean, onDone: () -> Unit) {
     val fg = SLIDES[page].fg
@@ -162,104 +164,33 @@ private fun SlideContent(page: Int, signedIn: Boolean, onDone: () -> Unit) {
             Lede("Simple, private and fully manual. Nothing to connect, nothing to allow.", fg)
         }
         1 -> {
-            Kicker("01 · What it asks for", fg)
-            Heading("Four details. No permissions.", fg)
-            Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Pill("user-round", "Name")
-                Pill("mail", "Email")
-                Pill("calendar-days", "Date of birth")
-                Pill("phone", "Phone (optional)", faded = true)
-            }
-            FlowRow(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Bank login", "SMS", "Contacts", "Location").forEach { StrikePill(it) }
-            }
-        }
-        2 -> {
-            Kicker("02 · Your bank account", fg)
-            Heading("Add it with today’s balance.", fg)
-            Lede("Just a name and what is in it now.", fg)
-            WhiteCard(Modifier.padding(top = 24.dp)) {
+            Kicker("Start with what you have", fg)
+            Heading("Add it today. Then every payment.", fg)
+            WhiteCard(Modifier.padding(top = 24.dp), padding = 18.dp) {
                 Text("New account", color = Ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                 FieldBox("Account name", "HDFC Savings")
                 FieldBox("Current balance", "₹ 48,250.00")
-                Box(Modifier.padding(top = 16.dp).fillMaxWidth().height(50.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) {
-                    Text("Add account", color = White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                }
             }
-        }
-        3 -> {
-            Kicker("03 · Credit card and cash", fg)
-            Heading("Card limit. Cash in hand.", fg)
-            WhiteCard(Modifier.padding(top = 20.dp), padding = 18.dp) {
-                IconTitle("credit-card", "Credit card")
-                FieldBox("Card name", "Axis Card")
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Column(Modifier.weight(1f)) { FieldBox("Credit limit", "₹ 1,00,000") }
-                    Column(Modifier.weight(1f)) { FieldBox("Already used", "₹ 12,400") }
-                }
-            }
-            WhiteCard(Modifier.padding(top = 14.dp), padding = 18.dp) {
-                IconTitle("wallet", "Cash")
-                FieldBox("Cash in hand", "₹ 3,500.00")
-            }
-        }
-        4 -> {
-            Kicker("04 · Then, every transaction", fg)
-            Heading("Add every one. Even the small ones.", fg)
-            WhiteCard(Modifier.padding(top = 24.dp), padding = 0.dp) {
-                val rows = listOf(
-                    Triple("coffee", "Coffee", "-₹120"),
-                    Triple("briefcase", "Salary", "+₹60,000"),
-                    Triple("arrow-left-right", "Savings to Cash", "₹2,000"),
-                )
+            WhiteCard(Modifier.padding(top = 14.dp), padding = 0.dp) {
+                val rows = listOf(Triple("coffee", "Coffee", "-₹120"), Triple("briefcase", "Salary", "+₹60,000"))
                 rows.forEachIndexed { i, (icon, label, amount) ->
-                    if (i > 0) Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(1.dp).background(Color(0xFFE3EAE5)))
+                    if (i > 0) Box(Modifier.padding(horizontal = 18.dp).fillMaxWidth().height(1.dp).background(Color(0x0F101320)))
                     Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MintIcon(icon)
+                        TintIcon(icon)
                         Text(label, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                        Text(amount, color = if (amount.startsWith("+")) Green else Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(amount, color = if (amount.startsWith("+")) Gain else Ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-            Row(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(White).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LucideIcon("triangle-alert", size = 22.dp, tint = Color(0xFF8A5A2B))
-                Text("One missed payment makes a balance wrong, and that leads to confusion.", color = Color(0xFF6B4A22), fontSize = 14.sp, fontWeight = FontWeight.Bold, lineHeight = 19.sp, modifier = Modifier.weight(1f))
-            }
-        }
-        5 -> {
-            Kicker("05 · More than spending", fg)
-            Heading("Loans, people and groups.", fg)
-            Column(Modifier.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Tile("handshake", "Loans", "Also ones outside Spent, with interest.", Modifier.weight(1f))
-                    Tile("users", "People", "A chat for every person, shop or bank.", Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Tile("users-round", "Groups", "Split a trip. See who owes whom.", Modifier.weight(1f))
-                    Tile("target", "Budgets, goals", "Limits and savings, tracked.", Modifier.weight(1f))
-                }
-            }
-            Row(
-                Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(White).padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(Mint), contentAlignment = Alignment.Center) {
-                    Text("R", color = Green, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("Ravi owes you", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text("Goa trip", color = InkSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                }
-                Text("₹1,000", color = Green, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-            }
+            Text("Add even the small ones: a missed entry makes a balance wrong.", color = fg.copy(alpha = 0.8f), fontSize = 14.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
         }
         else -> {
-            Kicker("06 · Manual, for now", fg)
+            Kicker("Manual, and yours", fg)
             Heading("Everything is what you entered.", fg, 42)
-            Lede("Not connected to any bank, card, UPI app or aggregator. If that ever changes, it would be optional and ask you first.", fg)
+            Lede("Not connected to any bank, card, UPI app or aggregator. Spent asks for your name, email and date of birth, and never for SMS, contacts or location.", fg)
+            Text("Budgets · Goals · Bills · Loans · People · Groups", color = fg.copy(alpha = 0.7f), fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp))
             Column(Modifier.padding(top = 28.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                WideButton(if (signedIn) "Done" else "Get started", White, Green, 54.dp, 16.sp, onDone)
+                WideButton(if (signedIn) "Done" else "Get started", White, Brand, 54.dp, 16.sp, onDone)
                 if (!signedIn) WideButton("I already have an account", Color(0x2EFFFFFF), White, 50.dp, 15.sp, onDone)
             }
         }
@@ -294,13 +225,6 @@ private fun Pill(icon: String, text: String, faded: Boolean = false) {
 }
 
 @Composable
-private fun StrikePill(text: String) {
-    Box(Modifier.height(36.dp).clip(CircleShape).background(Color(0x12142318)).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = InkSoft, fontSize = 13.sp, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.LineThrough)
-    }
-}
-
-@Composable
 private fun WhiteCard(modifier: Modifier = Modifier, padding: Dp = 20.dp, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
@@ -331,16 +255,16 @@ private fun IconTitle(icon: String, title: String) {
 }
 
 @Composable
-private fun MintIcon(icon: String) {
-    Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(Mint), contentAlignment = Alignment.Center) {
-        LucideIcon(icon, size = 18.dp, tint = Green)
+private fun TintIcon(icon: String) {
+    Box(Modifier.size(38.dp).clip(RoundedCornerShape(13.dp)).background(Tint), contentAlignment = Alignment.Center) {
+        LucideIcon(icon, size = 18.dp, tint = Brand)
     }
 }
 
 @Composable
 private fun Tile(icon: String, title: String, text: String, modifier: Modifier) {
     Column(modifier.heightIn(min = 118.dp).clip(RoundedCornerShape(22.dp)).background(White).padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
-        LucideIcon(icon, size = 26.dp, tint = Green)
+        LucideIcon(icon, size = 26.dp, tint = Brand)
         Column {
             Text(title, color = Ink, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
             Text(text, color = InkSoft, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 2.dp))

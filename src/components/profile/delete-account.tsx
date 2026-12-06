@@ -24,7 +24,7 @@ export function DeleteAccount({ email }: { email: string }) {
       return;
     }
     await clearSessionAction();
-    toast.success("Your account was deleted");
+    toast.success("Your account will be deleted in 30 days");
     router.replace("/login");
     router.refresh();
   }
@@ -45,7 +45,7 @@ export function DeleteAccount({ email }: { email: string }) {
         icon={<Trash2 size={22} strokeWidth={2} />}
         description={
           <>
-            Everything in your account is removed permanently and cannot be undone.{" "}
+            Your account is closed now and everything in it is removed after 30 days. Sign in to the Spent app within 30 days to restore it.{" "}
             <Link href="/import-export" onClick={() => setOpen(false)} className="font-bold text-accent-text underline">
               Download a backup first
             </Link>

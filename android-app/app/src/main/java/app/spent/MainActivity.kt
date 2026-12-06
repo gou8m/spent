@@ -9,7 +9,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -110,20 +109,19 @@ private fun Root(container: AppContainer, onUnlock: () -> Unit) {
     val sessionEnded by app.spent.platform.AuthLinks.sessionEnded.collectAsStateWithLifecycle()
     // Whoever is already signed in (an update, or a returning person) never sees the first-run slides.
     LaunchedEffect(signedIn) { if (signedIn) container.prefs.setOnboardingSeen() }
-    val blur by androidx.compose.animation.core.animateDpAsState(if (app.spent.ui.Overlays.open.intValue > 0) 6.dp else 0.dp, tween(200), label = "overlayBlur")
     Box(Modifier.fillMaxSize().background(Spent.colors.bg)) {
         androidx.compose.animation.AnimatedContent(
             targetState = signedIn,
-            modifier = Modifier.fillMaxSize().then(if (blur > 0.dp) Modifier.blur(blur) else Modifier),
+            modifier = Modifier.fillMaxSize(),
             transitionSpec = {
                 (fadeIn(tween(280, delayMillis = 60)) + androidx.compose.animation.scaleIn(tween(320, delayMillis = 60), initialScale = 0.97f)) togetherWith
                     (fadeOut(tween(160)) + androidx.compose.animation.scaleOut(tween(200), targetScale = 1.02f))
             },
             label = "session",
         ) { isIn ->
-            if (isIn) MainShell(container) else if (!seen) GetStartedScreen(onDone = { container.prefs.setOnboardingSeen() }, signedIn = false) else androidx.compose.runtime.key(loginMode) { LoginScreen(container, onOpenGetStarted = { overlay = "get_started" }, onOpenLegal = { overlay = it.name }, startMode = loginMode) }
+            if (isIn) MainShell(container) else if (!seen) GetStartedScreen(onDone = { container.prefs.setOnboardingSeen() }, signedIn = false) else androidx.compose.runtime.key(loginMode) { LoginScreen(container, onOpenLegal = { overlay = it.name }, startMode = loginMode) }
         }
-        // In-app overlays opened from the login screen: the how-to guide and the legal pages. Never a browser.
+        // The legal pages, opened from the sign-in screen. Never a browser.
         var shown by remember { mutableStateOf(overlay) }
         if (overlay != null) shown = overlay
         AnimatedVisibility(
@@ -134,8 +132,7 @@ private fun Root(container: AppContainer, onUnlock: () -> Unit) {
             val close = { overlay = null }
             BackHandler(onBack = close)
             Box(Modifier.fillMaxSize().background(Spent.colors.bg)) {
-                if (shown == "get_started") GetStartedScreen(onDone = close, signedIn = false)
-                else LegalPage.entries.firstOrNull { it.name == shown }
+                LegalPage.entries.firstOrNull { it.name == shown }
                     ?.let { LegalPageScreen(it, onBack = close, onOpen = { next -> overlay = next.name }) }
             }
         }

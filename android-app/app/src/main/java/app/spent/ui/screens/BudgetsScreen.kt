@@ -1,5 +1,11 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.spoken
+import app.spent.ui.components.closeSheet
+import app.spent.ui.components.card
+import app.spent.ui.components.RetryNote
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import app.spent.data.fmtLong
 import app.spent.ui.components.Segmented
 import androidx.compose.foundation.background
@@ -97,7 +103,7 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
     var year by remember(open) { mutableStateOf(month.year) }
     Box {
         Row(
-            Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2).pressable({ open = true }, scaleTo = 0.96f).padding(horizontal = 14.dp),
+            Modifier.height(44.dp).card(RoundedCornerShape(14.dp)).pressable({ open = true }, scaleTo = 0.96f).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
@@ -107,9 +113,9 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.surface, shape = RoundedCornerShape(22.dp)) {
             Column(Modifier.width(240.dp).padding(horizontal = 12.dp, vertical = 4.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(14.dp)).pressable({ year -= 1 }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("chevron-left", size = 16.dp, tint = c.textSecondary) }
+                    Box(Modifier.spoken("Previous year").size(36.dp).clip(RoundedCornerShape(14.dp)).pressable({ year -= 1 }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("chevron-left", size = 16.dp, tint = c.textSecondary) }
                     Text(year.toString(), color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-                    Box(Modifier.size(36.dp).clip(RoundedCornerShape(14.dp)).pressable({ year += 1 }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("chevron-right", size = 16.dp, tint = c.textSecondary) }
+                    Box(Modifier.spoken("Next year").size(36.dp).clip(RoundedCornerShape(14.dp)).pressable({ year += 1 }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("chevron-right", size = 16.dp, tint = c.textSecondary) }
                 }
                 for (row in 0 until 4) {
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -117,7 +123,7 @@ fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
                             val i = row * 3 + col
                             val on = year == month.year && i == month.monthValue - 1
                             Box(
-                                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.accent else c.surface2).pressable({ onChange(YearMonth.of(year, i + 1)); open = false }, scaleTo = 0.94f),
+                                Modifier.weight(1f).height(40.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.accent else c.surface3).pressable({ onChange(YearMonth.of(year, i + 1)); open = false }, scaleTo = 0.94f),
                                 contentAlignment = Alignment.Center,
                             ) { Text(MONTHS_LONG[i].take(3), color = if (on) c.textOnAccent else c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                         }
@@ -143,13 +149,23 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
     var showArchived by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(month, reload) {
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
+    var shownMonth by remember { mutableStateOf<YearMonth?>(null) }
+    var loadError by remember { mutableStateOf<ApiException?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    LaunchedEffect(month, reload, tick) {
+        // Another month's figures must never sit under this month's name.
+        if (shownMonth != month) { budgets = null; loadError = null }
+        loading = true
         try {
             budgets = container.repo.budgetsFor(month.toString())
+            shownMonth = month
+            loadError = null
         } catch (e: ApiException) {
-            if (budgets == null) budgets = emptyList()
-            message = e.message
+            shownMonth = month
+            loadError = e
         }
+        loading = false
     }
     val all = budgets
     val active = all?.filter { !it.isArchived } ?: emptyList()
@@ -174,11 +190,16 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
         LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
             item(key = "head") {
                 Row(Modifier.statusBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Budgets", color = c.accentHover, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, modifier = Modifier.weight(1f))
+                    Text("Budgets", color = c.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, modifier = Modifier.weight(1f))
                     MonthSelector(month) { month = it }
                 }
             }
-            if (all == null) {
+            if (all != null && loadError != null) {
+                item(key = "stale") { StaleBanner(loadError!!.isNetwork, loading, { reload++ }, Modifier.padding(horizontal = 20.dp)) }
+            }
+            if (all == null && loadError != null && !loading) {
+                item(key = "failed") { LoadFailed(loadError!!.message, { reload++ }) }
+            } else if (all == null) {
                 items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(120.dp)) }
             } else {
                 if (active.isNotEmpty()) item(key = "hero") {
@@ -188,7 +209,7 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
                         HeroBar(used, Modifier.padding(top = 14.dp))
                         Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("${formatMoney(totalSpent, currency)} spent of ${formatMoney(totalLimit, currency)}", color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                            if (daysLeft != null) Text("$daysLeft days left", color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            if (daysLeft != null) Text("$daysLeft ${if (daysLeft == 1) "day" else "days"} left", color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                         }
                         if (daysLeft != null) {
                             Text(
@@ -234,14 +255,14 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
                             }
                             if (showArchived) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 archived.forEach { b ->
-                                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        IconChip(b.icon, b.color, size = 40.dp, flat = true)
+                                    Row(Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                        IconChip(b.icon, b.color, size = 40.dp)
                                         Text(b.name, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        Row(Modifier.height(36.dp).clip(CircleShape).background(c.surface).pressable({ scope.launch { val p = container.repo.act("restoreBudgetAction", b.id); if (p == null) reload++ else message = p } }, scaleTo = 0.95f).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Row(Modifier.height(36.dp).clip(CircleShape).background(c.surface3).pressable({ scope.launch { val p = container.repo.act("restoreBudgetAction", b.id); if (p == null) reload++ else message = p } }, scaleTo = 0.95f).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             LucideIcon("archive-restore", size = 14.dp, tint = c.accentHover, strokeWidth = 2.25f)
                                             Text("Restore", color = c.accentHover, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                         }
-                                        Box(Modifier.size(36.dp).clip(CircleShape).pressable({ deleting = b.id }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("trash-2", size = 16.dp, tint = c.textSecondary) }
+                                        Box(Modifier.spoken("Delete budget").size(36.dp).clip(CircleShape).pressable({ deleting = b.id }, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("trash-2", size = 16.dp, tint = c.textSecondary) }
                                     }
                                 }
                             }
@@ -272,8 +293,8 @@ fun BudgetsScreen(container: AppContainer, onBack: () -> Unit) {
 private fun HeroBar(fraction: Float, modifier: Modifier = Modifier, over: Boolean = false) {
     val c = Spent.colors
     val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), label = "heroBar")
-    Box(modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(if (over) c.surface else Color.White.copy(alpha = 0.6f))) {
-        Box(Modifier.fillMaxWidth(shown).height(12.dp).clip(CircleShape).background(if (over) c.expense else Color(0xFF2E8B4D)))
+    Box(modifier.fillMaxWidth().height(12.dp).clip(CircleShape).background(if (over) c.surface3 else Color.White.copy(alpha = 0.6f))) {
+        Box(Modifier.fillMaxWidth(shown).height(12.dp).clip(CircleShape).background(if (over) c.expense else c.accent))
     }
 }
 
@@ -285,7 +306,7 @@ private fun BudgetCard(b: Budget, currency: String, index: Int = 0, onClick: () 
     SurfaceCard(Modifier.fillMaxWidth().then(Modifier.fadeUpOnAppear(index)), onClick = onClick, color = if (over) c.expenseSubtle else c.surface2) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconChip(b.icon, b.color, size = 40.dp, flat = true)
+                IconChip(b.icon, b.color, size = 40.dp)
                 Text(b.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 Text(
                     buildAnnotatedString {
@@ -310,8 +331,16 @@ internal fun BudgetDetail(container: AppContainer, b: Budget, currency: String, 
     val c = Spent.colors
     var txs by remember(b.id, b.periodStart) { mutableStateOf<List<BudgetTx>?>(null) }
     var menu by remember { mutableStateOf(false) }
-    LaunchedEffect(b.id, b.periodStart, b.periodEnd) {
-        txs = try { container.repo.budgetTransactions(b.id, b.periodStart, b.periodEnd, currency) } catch (e: ApiException) { emptyList() }
+    var txsFailed by remember(b.id, b.periodStart) { mutableStateOf(false) }
+    var attempt by remember { mutableStateOf(0) }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
+    LaunchedEffect(b.id, b.periodStart, b.periodEnd, attempt, tick) {
+        try {
+            txs = container.repo.budgetTransactions(b.id, b.periodStart, b.periodEnd, currency)
+            txsFailed = false
+        } catch (e: ApiException) {
+            txsFailed = true
+        }
     }
     val over = b.spent > b.amount
     val start = b.periodStart.toLocalDate()
@@ -362,11 +391,11 @@ internal fun BudgetDetail(container: AppContainer, b: Budget, currency: String, 
         item(key = "stats") {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Column(Modifier.weight(1f).card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text("Daily average", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                         Text(formatMoney(dailyAverage, currency), color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                     }
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Column(Modifier.weight(1f).card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 14.dp)) {
                         Text("Period length", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                         Text("$length days", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
                     }
@@ -383,7 +412,7 @@ internal fun BudgetDetail(container: AppContainer, b: Budget, currency: String, 
             }
         }
         item(key = "weeks") {
-            Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(18.dp)) {
+            Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(18.dp)) {
                 Text("Spending by week", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Row(Modifier.padding(top = 12.dp).fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.Bottom) {
                     weeks.forEach { (label, total) ->
@@ -399,11 +428,12 @@ internal fun BudgetDetail(container: AppContainer, b: Budget, currency: String, 
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("In this budget", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 when {
+                    txs == null && txsFailed -> RetryNote("Couldn't load these transactions.", { txsFailed = false; attempt++ })
                     txs == null -> Text("Loading…", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
                     txs!!.isEmpty() -> Text("No spending in this budget yet.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
                     else -> txs!!.forEach { tx ->
-                        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            IconChip(tx.category?.icon ?: "circle", tx.category?.color ?: "slate", size = 44.dp, flat = true)
+                        Row(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            IconChip(tx.category?.icon ?: "circle", tx.category?.color ?: "slate", size = 44.dp)
                             Column(Modifier.weight(1f)) {
                                 Text(tx.title, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(tx.date.toLocalDate().fmtShort(), color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
@@ -484,7 +514,7 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
                 error = problem
             } else {
                 toast(context, if (editing != null) "Budget updated" else "Budget created")
-                onSaved()
+                closeSheet(onSaved)
             }
         }
     }
@@ -497,6 +527,7 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
         saving = saving,
         error = error,
     ) {
+        BootstrapNotice(container)
         IconColorRow(icon, color, iconChoices, { i, col -> icon = i; color = col }) {
             PillField("Budget name", name, { name = it }, Modifier.weight(1f), placeholder = "e.g. Monthly groceries", error = nameError)
         }
@@ -521,7 +552,7 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
             var pickerOpen by remember { mutableStateOf(false) }
             val chosen = grouped.filter { it.id in picked }
             Row(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable({ if (grouped.isNotEmpty()) pickerOpen = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().height(52.dp).card(RoundedCornerShape(18.dp)).pressable({ if (grouped.isNotEmpty()) pickerOpen = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
@@ -537,7 +568,7 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
                         Box(Modifier.padding(horizontal = 24.dp)) { app.spent.ui.components.SheetTitleRow("Categories") { pickerOpen = false } }
                         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(
-                                Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (picked.isEmpty()) c.accentSubtle else c.surface2).pressable({ picked = emptySet() }, scaleTo = 0.99f).padding(horizontal = 14.dp),
+                                Modifier.fillMaxWidth().height(48.dp).card(RoundedCornerShape(14.dp), if (picked.isEmpty()) c.accentSubtle else c.surface2).pressable({ picked = emptySet() }, scaleTo = 0.99f).padding(horizontal = 14.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 Text("All spending", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -546,7 +577,7 @@ fun BudgetFormSheet(container: AppContainer, editing: Budget?, onClose: () -> Un
                             grouped.forEach { cat ->
                                 val on = cat.id in picked
                                 Row(
-                                    Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.accentSubtle else c.surface2).pressable({ picked = if (on) picked - cat.id else picked + cat.id }, scaleTo = 0.99f).padding(start = if (cat.parentId != null) 30.dp else 14.dp, end = 14.dp),
+                                    Modifier.fillMaxWidth().height(48.dp).card(RoundedCornerShape(14.dp), if (on) c.accentSubtle else c.surface2).pressable({ picked = if (on) picked - cat.id else picked + cat.id }, scaleTo = 0.99f).padding(start = if (cat.parentId != null) 30.dp else 14.dp, end = 14.dp),
                                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     LucideIcon(cat.icon, size = 18.dp, tint = c.textSecondary)
@@ -571,7 +602,7 @@ fun OptionalDateField(label: String, value: LocalDate?, onClick: () -> Unit, mod
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel(label)
         Row(
-            Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().height(52.dp).card(RoundedCornerShape(18.dp)).pressable(onClick, scaleTo = 0.985f).padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

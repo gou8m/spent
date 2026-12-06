@@ -1,5 +1,11 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.RowDivider
+import app.spent.ui.components.TransactionItem
+import app.spent.ui.components.card
+import app.spent.ui.components.RetryNote
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
@@ -73,10 +79,10 @@ import app.spent.ui.components.SelectChip
 import app.spent.ui.components.Skeleton
 import app.spent.ui.components.SlidingTabs
 import app.spent.ui.components.SurfaceCard
-import app.spent.ui.components.TransactionRow
+import app.spent.ui.components.TransactionCard
 import app.spent.ui.components.dayHeading
 import app.spent.ui.components.pressable
-import app.spent.ui.theme.PlusJakarta
+import app.spent.ui.theme.Inter
 import app.spent.ui.theme.Spent
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -114,6 +120,8 @@ data class TransactionsUi(
     val loadingMore: Boolean = false,
     val hasMore: Boolean = false,
     val error: String? = null,
+    val offline: Boolean = false,
+    val moreFailed: Boolean = false,
     val total: Int = 0,
 )
 
@@ -170,13 +178,13 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
     fun reload() {
         job?.cancel()
         page = 1
-        _ui.update { it.copy(loading = it.items.isEmpty(), error = null) }
+        _ui.update { it.copy(loading = it.items.isEmpty(), error = null, moreFailed = false) }
         job = viewModelScope.launch {
             try {
                 val result = container.repo.transactionsPage(args(1))
                 _ui.update { it.copy(items = result.transactions, hasMore = result.hasMore, total = result.total, loading = false, error = null) }
             } catch (e: ApiException) {
-                _ui.update { it.copy(loading = false, error = e.message) }
+                _ui.update { it.copy(loading = false, error = e.message ?: "Something went wrong.", offline = e.isNetwork) }
             }
             runCatching { container.repo.runningBalances() }.onSuccess { b -> _ui.update { it.copy(balances = b) } }
         }
@@ -184,7 +192,8 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun loadMore() {
         val s = _ui.value
-        if (s.loadingMore || !s.hasMore || s.loading) return
+        // After a failure it waits for "Try again" instead of asking on every scroll.
+        if (s.loadingMore || !s.hasMore || s.loading || s.moreFailed) return
         _ui.update { it.copy(loadingMore = true) }
         viewModelScope.launch {
             try {
@@ -192,9 +201,19 @@ class TransactionsViewModel(private val container: AppContainer) : ViewModel() {
                 page += 1
                 _ui.update { it.copy(items = it.items + result.transactions.filter { n -> it.items.none { o -> o.id == n.id } }, hasMore = result.hasMore, loadingMore = false) }
             } catch (e: ApiException) {
-                _ui.update { it.copy(loadingMore = false) }
+                _ui.update { it.copy(loadingMore = false, moreFailed = true) }
             }
         }
+    }
+
+    fun retryMore() {
+        _ui.update { it.copy(moreFailed = false) }
+        loadMore()
+    }
+
+    /** After coming back to the app. Skipped once further pages are loaded, so the list does not jump. */
+    fun refreshFirstPage() {
+        if (page == 1) reload()
     }
 
     /** Opens with a filter from another screen (see PendingFilter). */
@@ -239,9 +258,13 @@ fun TransactionsScreen(
     onBack: () -> Unit,
     onOpenParty: (String) -> Unit = {},
     onOpenGroup: (String) -> Unit = {},
+    /** False while another page is showing, so this page's Back handling does not catch that page's Back. */
+    active: Boolean = true,
     onOpenTransaction: (String) -> Unit,
 ) {
     var view by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("timeline") }
+    // From People or Groups, Back returns to the timeline; from the timeline it leaves the tab as usual.
+    androidx.activity.compose.BackHandler(enabled = active && view != "timeline") { view = "timeline" }
     val pendingFilter by app.spent.data.PendingFilter.pending.collectAsStateWithLifecycle()
     LaunchedEffect(pendingFilter) { if (pendingFilter != null) view = "timeline" }
     val pendingView by app.spent.data.PendingFilter.pendingView.collectAsStateWithLifecycle()
@@ -266,6 +289,9 @@ private fun TimelineScreen(container: AppContainer, refreshKey: Int, onBack: () 
     var upcomingOpen by remember { mutableStateOf(false) }
     // Reload after a transaction is added, edited or deleted elsewhere in the app.
     LaunchedEffect(refreshKey) { if (refreshKey > 0) vm.reload() }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
+    var seenTick by remember { androidx.compose.runtime.mutableIntStateOf(tick) }
+    LaunchedEffect(tick) { if (tick != seenTick) { seenTick = tick; vm.refreshFirstPage() } }
     val pendingFilter by app.spent.data.PendingFilter.pending.collectAsStateWithLifecycle()
     LaunchedEffect(pendingFilter) { app.spent.data.PendingFilter.consume()?.let { vm.applyPending(it) } }
     LoadMoreWhenNearEnd(listState, ui.hasMore) { vm.loadMore() }
@@ -308,9 +334,12 @@ private fun TimelineScreen(container: AppContainer, refreshKey: Int, onBack: () 
                 }
             }
         }
+        if (ui.error != null && ui.items.isNotEmpty()) {
+            item(key = "stale") { StaleBanner(ui.offline, ui.loading, { vm.reload() }, Modifier.padding(horizontal = 20.dp)) }
+        }
         when {
             ui.loading -> items(6, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(78.dp)) }
-            ui.error != null && ui.items.isEmpty() -> item(key = "err") { EmptyState("circle-alert", "Couldn't load", ui.error!!) }
+            ui.error != null && ui.items.isEmpty() -> item(key = "err") { LoadFailed(ui.error, { vm.reload() }) }
             ui.items.isEmpty() -> item(key = "empty") {
                 EmptyState(
                     "receipt",
@@ -322,13 +351,14 @@ private fun TimelineScreen(container: AppContainer, refreshKey: Int, onBack: () 
                 item(key = "h$date") {
                     DayHeading(dayHeading(date), dayNet(list), Modifier.padding(top = 10.dp))
                 }
-                // A running index across days, so only the first screenful animates and scrolling back never replays it.
-                val base = grouped.takeWhile { it.first != date }.sumOf { it.second.size }
-                itemsIndexed(list, key = { _, it -> it.id }) { i, tx ->
-                    TransactionRow(tx, Modifier.fadeUpOnAppear(base + i).padding(horizontal = 20.dp), balanceAfter = ui.balances["${tx.id}:${tx.accountId}"], onClick = { onOpenTransaction(tx.id) })
+                // Days are counted from the top, so only the first screenful animates and scrolling back never replays it.
+                val position = grouped.indexOfFirst { it.first == date }
+                item(key = "d$date") {
+                    TransactionCard(list, Modifier.fadeUpOnAppear(position).padding(horizontal = 20.dp), { ui.balances["${it.id}:${it.accountId}"] }) { onOpenTransaction(it.id) }
                 }
             }
         }
+        if (ui.moreFailed) item(key = "moreFailed") { RetryNote("Couldn't load more.", { vm.retryMore() }, Modifier.padding(horizontal = 20.dp)) }
         if (ui.loadingMore) item(key = "more") { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(78.dp)) }
     }
 
@@ -349,7 +379,7 @@ private fun dayNet(list: List<Transaction>): String? {
 private fun SearchBar(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Spent.colors
     Row(
-        modifier.height(48.dp).background(c.surface2, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp),
+        modifier.height(48.dp).card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -360,7 +390,7 @@ private fun SearchBar(value: String, onChange: (String) -> Unit, modifier: Modif
                 value = value,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.SemiBold),
+                textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = Inter, fontWeight = FontWeight.SemiBold),
                 cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth(),
@@ -373,7 +403,7 @@ private fun SearchBar(value: String, onChange: (String) -> Unit, modifier: Modif
 private fun FilterButton(count: Int, onClick: () -> Unit) {
     val c = Spent.colors
     Box(Modifier.size(44.dp)) {
-        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.92f), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(44.dp).card(RoundedCornerShape(14.dp)).pressable(onClick, scaleTo = 0.92f), contentAlignment = Alignment.Center) {
             LucideIcon("sliders-horizontal", size = 22.dp, tint = c.textPrimary)
         }
         if (count > 0) {
@@ -389,7 +419,7 @@ private fun FilterButton(count: Int, onClick: () -> Unit) {
 private fun UpcomingAccordion(items: List<Transaction>, balances: Map<String, Long>, open: Boolean, onToggle: () -> Unit, onOpen: (String) -> Unit) {
     val c = Spent.colors
     val turn by animateFloatAsState(if (open) 180f else 0f, label = "upcomingChevron")
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).animateContentSize()) {
+    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).animateContentSize()) {
         Row(
             Modifier.fillMaxWidth().pressable(onToggle, scaleTo = 0.99f).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -403,8 +433,11 @@ private fun UpcomingAccordion(items: List<Transaction>, balances: Map<String, Lo
         }
         if (open) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
-            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items.forEach { tx -> TransactionRow(tx, balanceAfter = balances["${tx.id}:${tx.accountId}"], onClick = { onOpen(tx.id) }) }
+            Column {
+                items.forEachIndexed { i, tx ->
+                    if (i > 0) RowDivider(16.dp)
+                    TransactionItem(tx, balances["${tx.id}:${tx.accountId}"]) { onOpen(tx.id) }
+                }
             }
         }
     }
@@ -430,7 +463,7 @@ internal fun FilterSheet(container: AppContainer, vm: TransactionsViewModel, sta
         title = "Filters",
         onClose = onClose,
         onSave = { onApply(draft) },
-        saveLabel = "Show ${count ?: "\u2026"} results",
+        saveLabel = "Show ${count ?: "\u2026"} ${if (count == 1) "result" else "results"}",
         inlineExtra = true,
         extraActions = {
             Box(Modifier.height(52.dp).clip(RoundedCornerShape(14.dp)).pressable({ draft = TxFilters() }, scaleTo = 0.96f).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
@@ -492,13 +525,13 @@ internal fun FilterSheet(container: AppContainer, vm: TransactionsViewModel, sta
 @Composable
 private fun AmountBox(value: String, placeholder: String, modifier: Modifier, onChange: (String) -> Unit) {
     val c = Spent.colors
-    Box(modifier.height(52.dp).background(c.surface2, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.height(52.dp).card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
         if (value.isEmpty()) Text(placeholder, color = c.textSecondary.copy(alpha = 0.8f), fontSize = 15.sp)
         BasicTextField(
             value = value,
             onValueChange = { s -> if (s.all { it.isDigit() || it == '.' }) onChange(s) },
             singleLine = true,
-            textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.SemiBold),
+            textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = Inter, fontWeight = FontWeight.SemiBold),
             cursorBrush = SolidColor(c.accent),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             modifier = Modifier.fillMaxWidth(),

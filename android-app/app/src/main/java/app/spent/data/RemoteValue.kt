@@ -15,7 +15,13 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.KSerializer
 
 /** What a screen shows: the last known data (from disk or the server) plus whether a refresh is under way. */
-data class Loadable<T>(val data: T? = null, val refreshing: Boolean = false, val error: String? = null, val offline: Boolean = false)
+data class Loadable<T>(val data: T? = null, val refreshing: Boolean = false, val error: String? = null, val offline: Boolean = false) {
+    /** Nothing to show and the last try failed. While trying again this is false, so the placeholders come back. */
+    val failed: Boolean get() = data == null && error != null && !refreshing
+
+    /** Something is on screen, but the last refresh failed, so it may be old. */
+    val stale: Boolean get() = data != null && error != null
+}
 
 /**
  * One piece of server data, kept fresh in the background. On first use it loads the saved copy from
@@ -64,9 +70,11 @@ class RemoteValue<T>(
                 _state.value = Loadable(data = fresh)
                 cache.write(key, AppJson.encodeToString(serializer, fresh))
             } catch (e: ApiException) {
-                _state.update { it.copy(refreshing = false, error = e.message, offline = e.isNetwork) }
+                _state.update { it.copy(refreshing = false, error = e.message ?: "Something went wrong.", offline = e.isNetwork) }
+            } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _state.update { it.copy(refreshing = false, error = "Something went wrong.") }
+                _state.update { it.copy(refreshing = false, error = "Something went wrong.", offline = false) }
             }
         }
     }

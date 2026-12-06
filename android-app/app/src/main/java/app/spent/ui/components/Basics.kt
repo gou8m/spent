@@ -62,20 +62,21 @@ fun SurfaceCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
     color: Color = Spent.colors.surface2,
-    shape: Shape = RoundedCornerShape(22.dp),
+    shape: Shape = RoundedCornerShape(24.dp),
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable () -> Unit,
 ) {
-    val base = modifier.clip(shape).background(color)
+    val base = modifier.card(shape, color)
     Box(modifier = (if (onClick != null) base.pressable(onClick, scaleTo = 0.985f) else base).padding(contentPadding)) { content() }
 }
 
-/** The green hero card (Total Balance, Net worth): same accent colour as the add button. */
+/** The dark hero card (Total Balance, Net worth). */
 @Composable
 fun HeroCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .shadow(14.dp, RoundedCornerShape(28.dp), ambientColor = Spent.colors.heroInk, spotColor = Spent.colors.heroInk)
             .clip(RoundedCornerShape(28.dp))
             .background(Spent.colors.heroBrush)
             .padding(horizontal = 24.dp, vertical = 28.dp),
@@ -83,10 +84,10 @@ fun HeroCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun IconChip(icon: String, color: String, size: Dp = 44.dp, modifier: Modifier = Modifier, flat: Boolean = false) {
+fun IconChip(icon: String, color: String, size: Dp = 44.dp, modifier: Modifier = Modifier) {
     val swatch = swatchFor(color, Spent.colors.isDark)
     Box(
-        modifier = modifier.size(size).clip(RoundedCornerShape(if (size >= 52.dp) 18.dp else 14.dp)).background(if (flat) Spent.colors.surface else swatch.bg),
+        modifier = modifier.size(size).clip(RoundedCornerShape(if (size >= 52.dp) 18.dp else 14.dp)).background(swatch.bg),
         contentAlignment = Alignment.Center,
     ) { LucideIcon(icon, size = size * 0.5f, tint = swatch.fg) }
 }
@@ -102,7 +103,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, background: Color, content
 fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, leadingIcon: String? = null) {
     val c = Spent.colors
     val bg by animateColorAsState(if (selected) c.accentSubtle else c.surface2, label = "chipBg")
-    val border by animateColorAsState(if (selected) c.accent else Color.Transparent, label = "chipBorder")
+    val border by animateColorAsState(if (selected) c.accent else c.border, label = "chipBorder")
     Row(
         modifier = modifier
             .height(40.dp)
@@ -113,7 +114,7 @@ fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
             // The website's px-3.5 sits inside its 2px border, so the label is 16dp from the edge.
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
     ) {
         if (leadingIcon != null) LucideIcon(leadingIcon, size = 16.dp, tint = if (selected) c.accentHover else c.textSecondary)
         Text(label, color = if (selected) c.accentHover else c.textPrimary, fontSize = 14.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
@@ -121,14 +122,14 @@ fun SelectChip(label: String, selected: Boolean, onClick: () -> Unit, modifier: 
 }
 
 @Composable
-/** The website's primary button: md is 52dp with 18dp corners; [large] is the sheet and form size, 60dp with 22dp corners. */
-fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, loading: Boolean = false, enabled: Boolean = true, icon: String? = null, large: Boolean = false, corner: Dp? = null, bold: Boolean = !large) {
+/** The main button, a pill: 52dp, or 56dp when [large] (sheets and forms). */
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, loading: Boolean = false, enabled: Boolean = true, icon: String? = null, large: Boolean = false) {
     val c = Spent.colors
-    val shape = RoundedCornerShape(corner ?: if (large) 22.dp else 18.dp)
+    val shape = CircleShape
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (large) 60.dp else 52.dp)
+            .height(if (large) 56.dp else 52.dp)
             .shadow(if (enabled) 10.dp else 0.dp, shape, ambientColor = c.accent.copy(alpha = 0.28f), spotColor = c.accent.copy(alpha = 0.28f))
             .clip(shape)
             .background(if (enabled) c.accent else c.accent.copy(alpha = 0.4f))
@@ -140,7 +141,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
         } else {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (icon != null) LucideIcon(icon, size = 18.dp, tint = c.textOnAccent, strokeWidth = 2.5f)
-                Text(text, color = c.textOnAccent, fontSize = if (large) (if (bold) 17.sp else 16.sp) else 15.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
+                Text(text, color = c.textOnAccent, fontSize = if (large) 16.sp else 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -152,15 +153,23 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
     Box(
         modifier = modifier
             .height(52.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(if (onCard) c.surface else if (destructive) c.expenseSubtle else c.surface2)
+            // Icon only: a round 52dp button rather than a narrow pill.
+            .then(if (text.isEmpty() && icon != null) Modifier.width(52.dp) else Modifier)
+            .then(
+                when {
+                    onCard -> Modifier.clip(CircleShape).background(c.surface3)
+                    destructive -> Modifier.clip(CircleShape).background(c.expenseSubtle)
+                    else -> Modifier.card(CircleShape)
+                },
+            )
             .pressable(onClick, enabled = enabled)
-            .padding(horizontal = 18.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (icon != null) LucideIcon(icon, size = 18.dp, tint = if (destructive) c.expense else c.textPrimary)
-            Text(text, color = if (destructive) c.expense else c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            // An icon-only button has no label: an empty Text would still add the row's gap and push the icon off centre.
+            if (text.isNotEmpty()) Text(text, color = if (destructive) c.expense else c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -182,12 +191,12 @@ fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     Text(text, modifier = modifier, color = Spent.colors.textPrimary, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-/** The 44dp rounded-square buttons used in headers (back, bell, menu, add...). */
+/** The 44dp round buttons used in headers (back, bell, menu, add...). */
 @Composable
 fun SquareIconButton(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, filled: Boolean = false) {
     val c = Spent.colors
     Box(
-        modifier = modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (filled) c.accent else c.surface2).pressable(onClick, scaleTo = 0.92f),
+        modifier = modifier.spoken(label).size(44.dp).card(CircleShape, if (filled) c.accent else c.surface2).pressable(onClick, scaleTo = 0.92f),
         contentAlignment = Alignment.Center,
     ) { LucideIcon(icon, size = 22.dp, tint = if (filled) c.textOnAccent else c.textPrimary, strokeWidth = if (filled) 2.5f else 2f) }
 }
@@ -224,7 +233,7 @@ fun Skeleton(modifier: Modifier = Modifier, shape: Shape = RoundedCornerShape(22
         animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
         label = "shimmerAlpha",
     )
-    Box(modifier.clip(shape).background(Spent.colors.surface2).alpha(a))
+    Box(modifier.clip(shape).background(Spent.colors.surface3).alpha(a))
 }
 
 @Composable
@@ -240,15 +249,21 @@ fun BoxScope.Dot(color: Color, size: Dp = 8.dp) {
 val BorderNone = BorderStroke(0.dp, Color.Transparent)
 val Gap = Modifier.width(12.dp)
 
-/** A small centred figure on the green card: a label over a value, on a soft white tile. */
+/** The figures under a hero total: side by side, parted by hairlines. */
 @Composable
-fun StatTile(label: String, value: String, modifier: Modifier = Modifier) {
+fun HeroStats(vararg stats: Pair<String, String>, modifier: Modifier = Modifier) {
     val c = Spent.colors
-    Column(
-        modifier.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(label, color = c.heroTextSecondary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(value, color = c.heroText, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    val line = c.heroText.copy(alpha = 0.12f)
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            stats.forEachIndexed { i, (label, value) ->
+                if (i > 0) Box(Modifier.width(1.dp).height(38.dp).background(line))
+                Column(Modifier.weight(1f).padding(horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(label, color = c.heroTextSecondary, fontSize = 12.5.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    FitText(value, c.heroText, 16.sp, FontWeight.SemiBold, Modifier.padding(top = 2.dp))
+                }
+            }
+        }
     }
 }

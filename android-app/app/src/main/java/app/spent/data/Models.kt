@@ -41,6 +41,8 @@ data class Account(
     val currency: String = "INR",
     val startingBalance: Long = 0,
     val creditLimit: Long? = null,
+    /** Bank accounts and cards: the last four digits of the number, if the person gave them. */
+    val last4: String? = null,
     val allowExpense: Boolean = true,
     val isEmergencyFund: Boolean = false,
     val icon: String = "wallet",

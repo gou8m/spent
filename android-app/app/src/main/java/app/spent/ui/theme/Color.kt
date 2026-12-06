@@ -2,10 +2,19 @@ package app.spent.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RadialGradientShader
+import androidx.compose.ui.graphics.Shader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.compositeOver
 
-/** The website's "Mint" tokens, 1:1, so the app looks like the site in light and dark. */
+/**
+ * The "Porcelain" colours (docs/design/porcelain/tokens.json). [surface] is for what floats (menus, dialogs, the
+ * bottom bar), [surface2] for cards and fields, [surface3] for the grey inset of tracks and tiles on a card.
+ */
 @Immutable
 data class SpentColors(
     val bg: Color,
@@ -35,69 +44,107 @@ data class SpentColors(
     val heroText: Color,
     val heroTextSecondary: Color,
     val isDark: Boolean,
-    /** The website's text-muted: equal to secondary in light, a step dimmer in dark. */
-    val textMuted: Color = textSecondary,
-)
+    val textMuted: Color,
+    /** The raised choice in a segmented control or tab switcher. */
+    val segmentOn: Color,
+    /** Bottom sheets have their own ground, card and inset colours. */
+    val sheet: Color,
+    val sheetCard: Color,
+    val sheetInset: Color,
+    val heroInk: Color,
+    val heroIncome: Color,
+    val heroExpense: Color,
+) {
+    /** The same palette as it applies inside a bottom sheet. */
+    fun onSheet() = copy(bg = sheet, surface = sheetCard, surface2 = sheetCard, surface3 = sheetInset)
+}
+
+/** Deep ink with a soft blue light in the top right corner. */
+private class HeroBrush(private val ink: Color, private val glow: Color) : ShaderBrush() {
+    override fun createShader(size: Size): Shader = RadialGradientShader(
+        center = Offset(size.width, 0f),
+        radius = maxOf(size.width, size.height, 1f) * 0.85f,
+        colors = listOf(glow.compositeOver(ink), ink),
+    )
+
+    override fun equals(other: Any?) = other is HeroBrush && other.ink == ink && other.glow == glow
+    override fun hashCode() = ink.hashCode() * 31 + glow.hashCode()
+}
 
 val LightSpentColors = SpentColors(
-    bg = Color(0xFFF4FAF2),
+    bg = Color(0xFFF4F5F8),
     surface = Color(0xFFFFFFFF),
-    surface2 = Color(0xFFE8EEE9),
-    surface3 = Color(0xFFD3E5D3),
-    border = Color(0xFFE1EAE2),
-    borderStrong = Color(0xFFC9D6CC),
-    divider = Color(0xFFD5DED7),
-    overlay = Color(0x7314231A),
-    textPrimary = Color(0xFF14231A),
-    textSecondary = Color(0xFF4A5D50),
+    surface2 = Color(0xFFFFFFFF),
+    surface3 = Color(0xFFECEEF3),
+    border = Color(0x1210162F),
+    borderStrong = Color(0x2610162F),
+    divider = Color(0x0F10162F),
+    overlay = Color(0x730F1220),
+    textPrimary = Color(0xFF101320),
+    textSecondary = Color(0xFF4B5064),
     textOnAccent = Color(0xFFFFFFFF),
-    accent = Color(0xFF1B6B33),
-    accentHover = Color(0xFF14502A),
-    accentSubtle = Color(0xFFD3E5D3),
-    accentBorder = Color(0xFF9DB5A2),
-    income = Color(0xFF1B6B33),
-    incomeSubtle = Color(0xFFD3E5D3),
-    expense = Color(0xFFB3261E),
-    expenseSubtle = Color(0xFFFDE3DF),
-    warning = Color(0xFF8A5A2B),
-    warningSubtle = Color(0xFFF6E7D3),
-    info = Color(0xFF1B4F7A),
-    infoSubtle = Color(0xFFC4E4FF),
-    heroBrush = Brush.linearGradient(listOf(Color(0xFF1B6B33), Color(0xFF1B6B33))),
+    accent = Color(0xFF2654F0),
+    accentHover = Color(0xFF1A3FD6),
+    accentSubtle = Color(0x142654F0),
+    accentBorder = Color(0x592654F0),
+    income = Color(0xFF08754A),
+    incomeSubtle = Color(0x1C12A36D),
+    expense = Color(0xFFBE2C35),
+    expenseSubtle = Color(0x17E5484D),
+    warning = Color(0xFF96520A),
+    warningSubtle = Color(0x1FE59213),
+    info = Color(0xFF0B6A8A),
+    infoSubtle = Color(0x1C0EA5B7),
+    heroBrush = HeroBrush(Color(0xFF0F1220), Color(0x662654F0)),
     heroText = Color(0xFFFFFFFF),
-    heroTextSecondary = Color(0xD1FFFFFF),
+    heroTextSecondary = Color(0xFFBCC1D6),
     isDark = false,
+    textMuted = Color(0xFF5E6376),
+    segmentOn = Color(0xFFFFFFFF),
+    sheet = Color(0xFFF4F5F8),
+    sheetCard = Color(0xFFFFFFFF),
+    sheetInset = Color(0xFFECEEF3),
+    heroInk = Color(0xFF0F1220),
+    heroIncome = Color(0xFF6EE7B7),
+    heroExpense = Color(0xFFFFB4A1),
 )
 
 val DarkSpentColors = SpentColors(
     bg = Color(0xFF000000),
-    surface = Color(0xFF0A0A0A),
-    surface2 = Color(0xFF131313),
-    surface3 = Color(0xFF1C1C1C),
-    border = Color(0xFF1F1F1F),
-    borderStrong = Color(0xFF2E2E2E),
-    divider = Color(0xFF1A1A1A),
+    surface = Color(0xFF14151B),
+    surface2 = Color(0xFF0F1015),
+    surface3 = Color(0xFF181A21),
+    border = Color(0x14FFFFFF),
+    borderStrong = Color(0x2EFFFFFF),
+    divider = Color(0x0FFFFFFF),
     overlay = Color(0xB8000000),
-    textPrimary = Color(0xFFF4F4F4),
-    textSecondary = Color(0xFFA4A4A4),
-    textOnAccent = Color(0xFF06130A),
-    accent = Color(0xFF6FDC8C),
-    accentHover = Color(0xFF8EE6A6),
-    accentSubtle = Color(0x216FDC8C),
-    accentBorder = Color(0x526FDC8C),
-    income = Color(0xFF6FDC8C),
-    incomeSubtle = Color(0x2E6FDC8C),
-    expense = Color(0xFFFF6B70),
-    expenseSubtle = Color(0x2EE5484D),
-    warning = Color(0xFFE0B27A),
-    warningSubtle = Color(0x33B5730A),
-    info = Color(0xFFCFE8FF),
-    infoSubtle = Color(0x990F1D2B),
-    heroBrush = Brush.linearGradient(listOf(Color(0xFF1D6B3A), Color(0xFF0F3D22))),
+    textPrimary = Color(0xFFF3F4F8),
+    textSecondary = Color(0xFFB4B8C7),
+    textOnAccent = Color(0xFF06102E),
+    accent = Color(0xFF8FA8FF),
+    accentHover = Color(0xFFB0C1FF),
+    accentSubtle = Color(0x218FA8FF),
+    accentBorder = Color(0x598FA8FF),
+    income = Color(0xFF5FDCA6),
+    incomeSubtle = Color(0x215FDCA6),
+    expense = Color(0xFFFF8A8F),
+    expenseSubtle = Color(0x24FF6B70),
+    warning = Color(0xFFF2BA6B),
+    warningSubtle = Color(0x29E59213),
+    info = Color(0xFF6FD3E6),
+    infoSubtle = Color(0x290EA5B7),
+    heroBrush = HeroBrush(Color(0xFF12162A), Color(0x663D63E6)),
     heroText = Color(0xFFFFFFFF),
-    heroTextSecondary = Color(0xC7FFFFFF),
+    heroTextSecondary = Color(0xFFB9BFD8),
     isDark = true,
-    textMuted = Color(0xFF8A8A8A),
+    textMuted = Color(0xFF969BAC),
+    segmentOn = Color(0xFF2C2F3A),
+    sheet = Color(0xFF14151B),
+    sheetCard = Color(0xFF1F212A),
+    sheetInset = Color(0xFF181A21),
+    heroInk = Color(0xFF12162A),
+    heroIncome = Color(0xFF6EE7B7),
+    heroExpense = Color(0xFFFFB4A1),
 )
 
 val LocalSpentColors = staticCompositionLocalOf { LightSpentColors }
@@ -106,33 +153,33 @@ val LocalSpentColors = staticCompositionLocalOf { LightSpentColors }
 data class Swatch(val fg: Color, val bg: Color)
 
 private val LIGHT_SWATCHES = mapOf(
-    "rose" to Swatch(Color(0xFF8C1D18), Color(0xFFFDE3DF)),
-    "orange" to Swatch(Color(0xFFA3511B), Color(0xFFFBE4D3)),
-    "amber" to Swatch(Color(0xFF6B4310), Color(0xFFF6E7D3)),
-    "lime" to Swatch(Color(0xFF4D6B1B), Color(0xFFE3F0D3)),
-    "emerald" to Swatch(Color(0xFF14502A), Color(0xFFD3E5D3)),
-    "teal" to Swatch(Color(0xFF0F5C52), Color(0xFFD3EDE8)),
-    "cyan" to Swatch(Color(0xFF0F5C72), Color(0xFFD3E9F0)),
-    "blue" to Swatch(Color(0xFF123049), Color(0xFFC4E4FF)),
-    "indigo" to Swatch(Color(0xFF1B4F7A), Color(0xFFD6E3F2)),
-    "violet" to Swatch(Color(0xFF4B2E8C), Color(0xFFE6DDF6)),
-    "pink" to Swatch(Color(0xFF9B1D56), Color(0xFFF6D9E6)),
-    "slate" to Swatch(Color(0xFF4A5D50), Color(0xFFE8EEE9)),
+    "rose" to Swatch(Color(0xFFB4232C), Color(0xFFFCE9EA)),
+    "orange" to Swatch(Color(0xFFA6470E), Color(0xFFFCEBDF)),
+    "amber" to Swatch(Color(0xFF8A5A00), Color(0xFFFAF0D7)),
+    "lime" to Swatch(Color(0xFF486A0C), Color(0xFFECF4DC)),
+    "emerald" to Swatch(Color(0xFF08704A), Color(0xFFDEF3EA)),
+    "teal" to Swatch(Color(0xFF0A6B66), Color(0xFFDCF2F1)),
+    "cyan" to Swatch(Color(0xFF0B6784), Color(0xFFDDF1F8)),
+    "blue" to Swatch(Color(0xFF1D4FD0), Color(0xFFE3EAFD)),
+    "indigo" to Swatch(Color(0xFF4540C4), Color(0xFFE9E8FC)),
+    "violet" to Swatch(Color(0xFF6B35C9), Color(0xFFEFE7FC)),
+    "pink" to Swatch(Color(0xFFAD2468), Color(0xFFFBE6F0)),
+    "slate" to Swatch(Color(0xFF4B5064), Color(0xFFECEEF3)),
 )
 
 private val DARK_SWATCHES = mapOf(
-    "rose" to Swatch(Color(0xFFFF9D95), Color(0x2EE5484D)),
-    "orange" to Swatch(Color(0xFFF0A875), Color(0x38B0641F)),
-    "amber" to Swatch(Color(0xFFE0B27A), Color(0x388A5A2B)),
-    "lime" to Swatch(Color(0xFFB5DD7A), Color(0x335C8C2D)),
-    "emerald" to Swatch(Color(0xFF6FDC8C), Color(0x2E6FDC8C)),
-    "teal" to Swatch(Color(0xFF6FD9C7), Color(0x332D9687)),
-    "cyan" to Swatch(Color(0xFF7FD4EA), Color(0x332D8296)),
-    "blue" to Swatch(Color(0xFFCFE8FF), Color(0x9917324A)),
-    "indigo" to Swatch(Color(0xFF9DC4EA), Color(0x4D1B4F7A)),
-    "violet" to Swatch(Color(0xFFB39DDB), Color(0x386B4FB3)),
-    "pink" to Swatch(Color(0xFFF08FB8), Color(0x389B1D56)),
-    "slate" to Swatch(Color(0xFFA7BBAD), Color(0xFF274034)),
+    "rose" to Swatch(Color(0xFFFF9BA0), Color(0xFF3A1A1E)),
+    "orange" to Swatch(Color(0xFFFFAB78), Color(0xFF39210F)),
+    "amber" to Swatch(Color(0xFFEFC164), Color(0xFF33270B)),
+    "lime" to Swatch(Color(0xFFB4DC72), Color(0xFF222E0F)),
+    "emerald" to Swatch(Color(0xFF6BDDAC), Color(0xFF0E2D21)),
+    "teal" to Swatch(Color(0xFF66D9D2), Color(0xFF0C2C2B)),
+    "cyan" to Swatch(Color(0xFF72D2EE), Color(0xFF0D2A35)),
+    "blue" to Swatch(Color(0xFF9DB5FF), Color(0xFF17213F)),
+    "indigo" to Swatch(Color(0xFFB3AFFF), Color(0xFF201F42)),
+    "violet" to Swatch(Color(0xFFC7A6FF), Color(0xFF2A1C45)),
+    "pink" to Swatch(Color(0xFFFF9CC8), Color(0xFF3A1729)),
+    "slate" to Swatch(Color(0xFFB4B8C7), Color(0xFF22242D)),
 )
 
 fun swatchFor(name: String, dark: Boolean): Swatch = (if (dark) DARK_SWATCHES else LIGHT_SWATCHES)[name] ?: (if (dark) DARK_SWATCHES else LIGHT_SWATCHES).getValue("slate")

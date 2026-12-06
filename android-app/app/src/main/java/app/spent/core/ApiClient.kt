@@ -1,5 +1,7 @@
 package app.spent.core
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import android.os.Build
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -32,6 +34,9 @@ class ApiException(
     val httpCode: Int = 0,
     val isNetwork: Boolean = false,
     val errorCode: String? = null,
+    /** Only for "deletion-pending": the short pass and the date the account will be removed. */
+    val holdToken: String? = null,
+    val dueAt: String? = null,
 ) : Exception(message)
 
 /**
@@ -98,10 +103,14 @@ open class ApiClient(private val baseUrl: String, private val tokens: TokenStore
     }
 
     /** Tells the server to end that session. Failing is fine: it expires on its own. */
-    open suspend fun revoke(refresh: String?) {
+    open suspend fun revoke(refresh: String?, pushToken: String? = null) {
         if (refresh == null) return
         try {
-            postJson("/api/v1/auth/logout", buildJsonObject { put("refreshToken", refresh) }.toString(), authorized = false)
+            val body = buildJsonObject {
+                put("refreshToken", refresh)
+                if (pushToken != null) put("pushToken", pushToken)
+            }
+            postJson("/api/v1/auth/logout", body.toString(), authorized = false)
         } catch (_: ApiException) {
         }
     }
@@ -111,14 +120,14 @@ open class ApiClient(private val baseUrl: String, private val tokens: TokenStore
     }
 
     open suspend fun query(name: String, args: JsonObject = JsonObject(emptyMap())): JsonElement =
-        AppJson.parseToJsonElement(authed("/api/v1/query/$name", args.toString()))
+        parse(authed("/api/v1/query/$name", args.toString()))
 
     open suspend fun action(name: String, vararg args: JsonElement): JsonElement =
-        AppJson.parseToJsonElement(authed("/api/v1/action/$name", buildJsonObject { put("args", JsonArray(args.toList())) }.toString()))
+        parse(authed("/api/v1/action/$name", buildJsonObject { put("args", JsonArray(args.toList())) }.toString()))
 
     /** A write that may be retried later: the server remembers the key, so doing it twice has the effect of once. */
     open suspend fun actionKeyed(name: String, key: String, vararg args: JsonElement): JsonElement =
-        AppJson.parseToJsonElement(authed("/api/v1/action/$name", buildJsonObject { put("args", JsonArray(args.toList())) }.toString(), key))
+        parse(authed("/api/v1/action/$name", buildJsonObject { put("args", JsonArray(args.toList())) }.toString(), key))
 
     /** A file such as the PDF statement. */
     open suspend fun download(pathWithQuery: String): ByteArray {
@@ -131,11 +140,13 @@ open class ApiClient(private val baseUrl: String, private val tokens: TokenStore
         }
         response.use {
             if (!it.isSuccessful) throw ApiException(errorMessage(it.body?.string()), it.code)
-            return it.body!!.bytes()
+            return withContext(Dispatchers.IO) { it.body!!.bytes() }
         }
     }
 
     // ---- internals
+
+    private suspend fun parse(text: String): JsonElement = withContext(Dispatchers.Default) { AppJson.parseToJsonElement(text) }
 
     private fun authedRequest(path: String, jsonBody: String?, idempotencyKey: String? = null): Request {
         val builder = Request.Builder().url(baseUrl + path).header("Authorization", "Bearer ${accessToken.orEmpty()}")
@@ -176,7 +187,7 @@ open class ApiClient(private val baseUrl: String, private val tokens: TokenStore
             response = http.newCall(authedRequest(path, jsonBody, idempotencyKey)).await()
         }
         response.use {
-            val text = it.body?.string().orEmpty()
+            val text = withContext(Dispatchers.IO) { it.body?.string().orEmpty() }
             if (!it.isSuccessful) throw ApiException(errorMessage(text), it.code)
             return text
         }
@@ -185,10 +196,13 @@ open class ApiClient(private val baseUrl: String, private val tokens: TokenStore
     private suspend fun postJson(path: String, jsonBody: String, authorized: Boolean): JsonObject {
         val request = Request.Builder().url(baseUrl + path).post(jsonBody.toRequestBody(JSON)).build()
         http.newCall(request).await().use {
-            val text = it.body?.string().orEmpty()
+            val text = withContext(Dispatchers.IO) { it.body?.string().orEmpty() }
             val parsed = runCatching { AppJson.parseToJsonElement(text).jsonObject }.getOrNull()
             if (!it.isSuccessful) {
-                throw ApiException(errorMessage(text), it.code, errorCode = parsed?.get("code")?.jsonPrimitive?.contentOrNull)
+                throw ApiException(
+                    errorMessage(text), it.code, errorCode = parsed?.get("code")?.jsonPrimitive?.contentOrNull,
+                    holdToken = parsed?.get("holdToken")?.jsonPrimitive?.contentOrNull, dueAt = parsed?.get("dueAt")?.jsonPrimitive?.contentOrNull,
+                )
             }
             return parsed ?: JsonObject(emptyMap())
         }

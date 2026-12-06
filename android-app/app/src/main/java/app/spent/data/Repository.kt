@@ -1,11 +1,14 @@
 package app.spent.data
 
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import app.spent.core.ApiClient
 import app.spent.core.ApiException
 import app.spent.core.AppJson
 import app.spent.core.DiskCache
 import app.spent.core.jsonOf
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
@@ -31,6 +34,12 @@ sealed interface SaveResult {
     data class Failed(val message: String) : SaveResult
 }
 
+/** How long the app must be away from the last reload before coming back reloads again. */
+const val RETURN_GAP_MS = 30_000L
+
+/** Changes this close together share one reload of everything on screen. */
+private const val COALESCE_MS = 400L
+
 class Repository(
     private val api: ApiClient,
     private val cache: DiskCache,
@@ -42,8 +51,10 @@ class Repository(
 
     private fun <T> remote(key: String, serializer: KSerializer<T>, fetch: suspend () -> T) = RemoteValue(scope, cache, key, serializer, fetch)
 
-    private suspend fun <T> q(name: String, serializer: KSerializer<T>, args: JsonObject = JsonObject(emptyMap())): T =
-        AppJson.decodeFromJsonElement(serializer, api.query(name, args))
+    private suspend fun <T> q(name: String, serializer: KSerializer<T>, args: JsonObject = JsonObject(emptyMap())): T {
+        val raw = api.query(name, args)
+        return withContext(Dispatchers.Default) { AppJson.decodeFromJsonElement(serializer, raw) }
+    }
 
     val bootstrap = remote("bootstrap", Bootstrap.serializer()) { q("bootstrap", Bootstrap.serializer()) }
     val dashboard = remote("dashboard", Dashboard.serializer()) { q("dashboard", Dashboard.serializer()) }
@@ -77,11 +88,55 @@ class Repository(
 
     private val all: List<RemoteValue<*>> get() = listOf(bootstrap, dashboard, accounts, categories, budgets, goals, recurring, loans)
 
-    /** Pull everything that has been shown at least once (after a change, or pull-to-refresh). */
+    private val _tick = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    /** Goes up on every [refreshAll], so screens that load their own data know to load it again. */
+    val tick: kotlinx.coroutines.flow.StateFlow<Int> = _tick
+
+    private var lastReturn: Long? = null
+
+    /**
+     * Called when the app comes back to the screen, so changes made on the website or another phone show up.
+     * The first call only notes the time (everything is loading anyway), and quick switching in and out does not
+     * reload each time. [force] is for a connection coming back.
+     */
+    @Synchronized
+    fun refreshOnReturn(now: Long = System.nanoTime() / 1_000_000, force: Boolean = false) {
+        val last = lastReturn
+        if (!force && (last == null || now - last < RETURN_GAP_MS)) {
+            if (last == null) lastReturn = now
+            return
+        }
+        lastReturn = now
+        refreshAll()
+    }
+
+    /** Pull everything that has been shown at least once (after a change, a return to the app, or a new connection). */
     fun refreshAll() {
+        _tick.value += 1
+        // Several changes in a row (a save, then the repeat rule it makes) reload everything once more, not once each.
+        val now = System.nanoTime() / 1_000_000
+        synchronized(refreshLock) {
+            if (now - lastRefresh < COALESCE_MS) {
+                if (!trailing) {
+                    trailing = true
+                    scope.launch { delay(COALESCE_MS); synchronized(refreshLock) { trailing = false; lastRefresh = System.nanoTime() / 1_000_000 }; reloadStarted() }
+                }
+                return
+            }
+            lastRefresh = now
+        }
+        reloadStarted()
+    }
+
+    private fun reloadStarted() {
         all.filter { it.started0 }.forEach { it.refresh() }
         synchronized(reportValues) { reportValues.values.filter { it.started0 } }.forEach { it.refresh() }
     }
+
+    private val refreshLock = Any()
+    private var lastRefresh = 0L
+    private var trailing = false
 
     // ---- reading one-off data
 

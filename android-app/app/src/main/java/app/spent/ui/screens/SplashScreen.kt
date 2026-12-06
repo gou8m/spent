@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.spent.ui.theme.Motion
-import app.spent.ui.theme.PlusJakarta
+import app.spent.ui.theme.Inter
 import app.spent.ui.theme.Spent
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -50,9 +50,10 @@ object SplashGate {
     var played = false
 }
 
-private val TileTop = Color(0xFF1D6B3A)
-private val TileBottom = Color(0xFF0F3D22)
-private val Mint = Color(0xFFB9F0C4)
+// The launcher icon's own colours, so the splash is the same mark.
+private val TileTop = Color(0xFF4C74FF)
+private val TileBottom = Color(0xFF1A3FD6)
+private val DotColour = Color(0xFFDCE5FF)
 
 // One size for everything, so the spacing above, below and between the parts always balances.
 private val TileSize = 96.dp
@@ -73,7 +74,7 @@ fun SplashOverlay() {
 }
 
 /**
- * The monogram tile pops in at the exact centre (where the system splash ended), the S fades up, the mint dot lights
+ * The monogram tile pops in at the exact centre (where the system splash ended), the S fades up, the dot lights
  * up in place, then the tile glides up as "Spent." rises letter by letter beneath it. The finished group
  * is centred, so the space above the tile equals the space below the wordmark.
  */
@@ -98,7 +99,7 @@ fun SplashScreen(onFinished: () -> Unit) {
         done()
     }
 
-    val bg = if (c.isDark) Color(0xFF0E1712) else Color(0xFFF4FAF2)
+    val bg = c.bg
     val wordColor = if (c.isDark) Color.White else c.accent
     Box(Modifier.fillMaxSize().background(bg).pointerInput(Unit) { detectTapGestures { } }, contentAlignment = Alignment.Center) {
         // The group is laid out in its final, centred place; until the glide the tile sits at the screen centre instead.
@@ -120,29 +121,30 @@ fun SplashScreen(onFinished: () -> Unit) {
                     .clip(RoundedCornerShape(TileSize * 0.28f))
                     .background(Brush.linearGradient(listOf(TileTop, TileBottom))),
             ) {
-                Text(
-                    "S",
-                    color = Color.White.copy(alpha = sAlpha.value),
-                    fontFamily = PlusJakarta,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 58.sp,
-                    modifier = Modifier.align(Alignment.Center).offset(x = (-3).dp, y = (-4).dp),
-                )
-                // The dot sits where it belongs and simply lights up with a soft pop.
-                val d = TileSize * 0.132f
-                Box(
-                    Modifier
-                        .offset(x = TileSize * 0.725f - d / 2, y = TileSize * 0.775f - d / 2)
-                        .size(d)
-                        .graphicsLayer {
-                            val p = dot.value.coerceAtLeast(0f)
-                            scaleX = p
-                            scaleY = p
-                            alpha = (p * 4f).coerceIn(0f, 1f)
-                        }
-                        .clip(CircleShape)
-                        .background(Mint),
-                )
+                // The dot rests on the same line as the foot of the S, as on the launcher icon.
+                Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        "S",
+                        color = Color.White.copy(alpha = sAlpha.value),
+                        fontFamily = Inter,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 56.sp,
+                        modifier = Modifier.alignByBaseline(),
+                    )
+                    Box(
+                        Modifier
+                            .alignBy { it.measuredHeight }
+                            .size(TileSize * 0.132f)
+                            .graphicsLayer {
+                                val p = dot.value.coerceAtLeast(0f)
+                                scaleX = p
+                                scaleY = p
+                                alpha = (p * 4f).coerceIn(0f, 1f)
+                            }
+                            .clip(CircleShape)
+                            .background(DotColour),
+                    )
+                }
             }
             Box(Modifier.height(Gap))
             Row(Modifier.height(WordHeight), verticalAlignment = Alignment.CenterVertically) {
@@ -150,7 +152,7 @@ fun SplashScreen(onFinished: () -> Unit) {
                     Text(
                         ch.toString(),
                         color = wordColor,
-                        fontFamily = PlusJakarta,
+                        fontFamily = Inter,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = WordSize,
                         letterSpacing = (-0.5).sp,

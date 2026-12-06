@@ -5,8 +5,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableIntStateOf
 
 /**
- * Counts the sheets and dialogs that are open. While any is open the screen behind is blurred, like the
- * website's `backdrop-blur` behind every popup. Each sheet or dialog calls [OverlayMarker] once.
+ * Counts the sheets and dialogs that are open, so swiping between tabs is ignored meanwhile. The screen behind is
+ * only dimmed: blurring it redrew the whole app every frame while a popup moved. Each sheet or dialog calls
+ * [OverlayMarker] once.
  */
 object Overlays {
     val open = mutableIntStateOf(0)

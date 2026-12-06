@@ -1,5 +1,10 @@
 package app.spent.ui.screens
 
+import app.spent.data.CURRENCY_NAMES
+import app.spent.ui.components.SelectField
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
+import app.spent.ui.components.card
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -51,12 +56,13 @@ import androidx.compose.ui.unit.sp
 import app.spent.AppContainer
 import app.spent.core.ApiException
 import app.spent.data.CURRENCY_CODES
-import app.spent.ui.components.ChipFlow
 import app.spent.ui.components.DateField
+import app.spent.ui.components.FormSheet
+import app.spent.ui.components.SecondaryButton
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.spent.ui.components.PillField
 import app.spent.ui.components.PrimaryButton
 import app.spent.ui.components.SectionLabel
-import app.spent.ui.components.SelectChip
 import app.spent.ui.components.pressable
 import app.spent.ui.theme.Spent
 import java.time.LocalDate
@@ -69,7 +75,7 @@ private enum class AuthMode { SIGN_IN, SIGN_UP, FORGOT, SENT }
 
 /** Sign in, create an account, or ask for a password reset link. Account steps use the website's own server rules. */
 @Composable
-fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOpenLegal: (LegalPage) -> Unit = {}, startMode: String = "signin") {
+fun LoginScreen(container: AppContainer, onOpenLegal: (LegalPage) -> Unit = {}, startMode: String = "signin") {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -147,12 +153,45 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
         }
     }
 
-    val sky = if (c.isDark) Color(0xFF0F1D2B) else Color(0xFFC4E4FF)
+    val hold by container.deletionHold.collectAsStateWithLifecycle()
+    hold?.let { h ->
+        var working by remember { mutableStateOf(false) }
+        var sure by remember { mutableStateOf(false) }
+        var problem by remember { mutableStateOf<String?>(null) }
+        val date = remember(h.dueAt) { runCatching { java.time.Instant.parse(h.dueAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy")) }.getOrDefault("") }
+        fun answer(choice: String) {
+            working = true
+            scope.launch {
+                problem = container.answerHold(choice)
+                working = false
+                if (problem == null) {
+                    password = ""
+                    notice = if (choice == "restore") "Your account is restored. Sign in to continue." else "Your account was deleted."
+                }
+            }
+        }
+        FormSheet(
+            "Your account is being deleted",
+            onClose = { container.deletionHold.value = null },
+            onSave = { answer("restore") },
+            saveLabel = "Restore my account",
+            saving = working,
+            error = problem,
+            height = 430,
+            extraActions = { SecondaryButton(if (sure) "Tap again to delete for good" else "Delete now", { if (sure) answer("now") else sure = true }, enabled = !working) },
+        ) {
+            Text(
+                "It will be deleted on $date. Until then your data is kept, and you can restore everything. After that date it is gone for good.",
+                color = c.textSecondary, fontSize = 14.sp, lineHeight = 21.sp,
+            )
+        }
+    }
+
     val hero = mode == AuthMode.SIGN_IN
     Box(Modifier.fillMaxSize().background(c.bg)) {
         if (hero) {
-            Box(Modifier.align(Alignment.TopEnd).offset(x = 70.dp, y = (-90).dp).size(280.dp).clip(CircleShape).background(c.heroBrush))
-            Box(Modifier.align(Alignment.TopStart).offset(x = (-60).dp, y = 120.dp).size(130.dp).clip(CircleShape).background(sky))
+            Box(Modifier.align(Alignment.TopEnd).offset(x = 90.dp, y = (-120).dp).size(280.dp).clip(CircleShape).background(Brush.radialGradient(listOf(c.accent, lerp(c.accent, c.heroInk, 0.65f)))))
+            Box(Modifier.align(Alignment.TopStart).offset(x = (-60).dp, y = 120.dp).size(130.dp).clip(CircleShape).background(c.accentSubtle))
         }
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 40.dp),
@@ -163,11 +202,12 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                     Text("Know where your money goes.", color = c.textSecondary, fontSize = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 6.dp))
                 }
             } else if (mode != AuthMode.SENT) {
-                Column(Modifier.padding(top = 28.dp)) {
+                // The title shares the back button's line, which keeps the whole form on one screen.
+                Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     SquareIconButton("chevron-left", "Back to sign in", { switchTo(AuthMode.SIGN_IN) })
-                    Text(if (mode == AuthMode.SIGN_UP) "Create account" else "Forgot password?", color = c.accent, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp, modifier = Modifier.padding(top = 18.dp))
-                    Text(if (mode == AuthMode.SIGN_UP) "Takes under a minute. No card needed." else "Enter your email and we will send you a reset link.", color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(top = 4.dp))
+                    Text(if (mode == AuthMode.SIGN_UP) "Create account" else "Forgot password?", color = c.textPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
                 }
+                if (mode == AuthMode.FORGOT) Text("Enter your email and we will send you a reset link.", color = c.textSecondary, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
             }
             AnimatedContent(targetState = mode, transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(120)) }, label = "authMode") { m ->
                 Column(Modifier.fillMaxWidth()) {
@@ -208,10 +248,9 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                 PillField("Email", email, { email = it }, placeholder = "you@example.com", keyboardType = KeyboardType.Email, contentType = androidx.compose.ui.autofill.ContentType.EmailAddress)
                                 if (m == AuthMode.SIGN_UP) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                        DateField("Date of birth", birthday, { birthday = it }, Modifier.weight(1f))
+                                        DateField("Date of birth", birthday, { birthday = it }, Modifier.weight(1f), labelInfo = "Spent is for people aged 18 or over.")
                                         PillField("Phone (optional)", phone, { phone = it }, Modifier.weight(1f), placeholder = "Phone", keyboardType = KeyboardType.Phone)
                                     }
-                                    Text("Spent is for people aged 18 or over.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
                                 }
                                 if (m != AuthMode.FORGOT) {
                                     PillField(
@@ -220,18 +259,18 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                         { password = it },
                                         placeholder = if (m == AuthMode.SIGN_UP) "At least 8 characters" else "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022",
                                         password = true,
+                                        labelInfo = if (m == AuthMode.SIGN_UP) "Use 8 or more characters, with an uppercase letter, a lowercase letter, a number and a symbol." else null,
                                         contentType = if (m == AuthMode.SIGN_UP) androidx.compose.ui.autofill.ContentType.NewPassword else androidx.compose.ui.autofill.ContentType.Password,
                                         imeAction = if (m == AuthMode.SIGN_IN) ImeAction.Done else ImeAction.Next,
                                         onImeAction = { if (m == AuthMode.SIGN_IN) submit() },
                                     )
-                                    if (m == AuthMode.SIGN_UP) Text("Uppercase, lowercase, a number, and a symbol.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
                                 }
                                 if (m == AuthMode.SIGN_UP) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        SectionLabel("Primary currency")
-                                        ChipFlow { CURRENCY_CODES.forEach { code -> SelectChip(code, currency == code, { currency = code }) } }
-                                        Text("Changeable up to 3 times.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
-                                    }
+                                    SelectField(
+                                        "Primary currency", "$currency — ${CURRENCY_NAMES[currency] ?: currency}",
+                                        CURRENCY_CODES.map { it to "$it — ${CURRENCY_NAMES[it] ?: it}" }, { currency = it },
+                                        labelInfo = "You can change it later, up to 3 times.",
+                                    )
                                 }
                                 if (m == AuthMode.SIGN_IN) {
                                     Text("Forgot password?", color = c.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth().pressable({ switchTo(AuthMode.FORGOT) }, scaleTo = 0.97f))
@@ -251,8 +290,6 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                     loading = busy,
                                     enabled = ready,
                                     large = true,
-                                    corner = 20.dp,
-                                    bold = true,
                                 )
                             }
                             if ((m == AuthMode.SIGN_IN || m == AuthMode.SIGN_UP) && GoogleSignIn.available) {
@@ -262,7 +299,7 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                     Box(Modifier.weight(1f).height(1.dp).background(c.divider))
                                 }
                                 Row(
-                                    Modifier.padding(top = 20.dp).fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(c.surface2).pressable({
+                                    Modifier.padding(top = 20.dp).fillMaxWidth().height(56.dp).card(CircleShape).pressable({
                                         if (!busy) {
                                             busy = true
                                             error = null
@@ -277,7 +314,7 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                     horizontalArrangement = Arrangement.Center,
                                 ) {
                                     androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(app.spent.R.drawable.ic_google_g), contentDescription = null, modifier = Modifier.size(22.dp))
-                                    Text("Continue with Google", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
+                                    Text("Continue with Google", color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
                                 }
                             }
                             when (m) {
@@ -289,14 +326,6 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                         },
                                         color = c.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center,
                                         modifier = Modifier.padding(top = 24.dp).fillMaxWidth().pressable({ switchTo(AuthMode.SIGN_UP) }, scaleTo = 0.98f),
-                                    )
-                                    Text(
-                                        buildAnnotatedString {
-                                            append("Not sure how it works? ")
-                                            withStyle(SpanStyle(color = c.accent, fontWeight = FontWeight.Bold)) { append("See how Spent works") }
-                                        },
-                                        color = c.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(top = 8.dp).fillMaxWidth().pressable({ onOpenGetStarted() }, scaleTo = 0.98f),
                                     )
                                 }
                                 AuthMode.SIGN_UP -> {
@@ -312,14 +341,6 @@ fun LoginScreen(container: AppContainer, onOpenGetStarted: () -> Unit = {}, onOp
                                         Text("Privacy policy", color = c.accent, style = small.copy(fontWeight = FontWeight.Bold), modifier = Modifier.pressable({ onOpenLegal(LegalPage.PRIVACY) }, scaleTo = 0.95f))
                                         Text(".", color = c.textSecondary, style = small)
                                     }
-                                    Text(
-                                        buildAnnotatedString {
-                                            append("Not sure how it works? ")
-                                            withStyle(SpanStyle(color = c.accent, fontWeight = FontWeight.Bold)) { append("See how Spent works") }
-                                        },
-                                        color = c.textSecondary, fontSize = 15.sp, textAlign = TextAlign.Center,
-                                        modifier = Modifier.padding(top = 16.dp).fillMaxWidth().pressable({ onOpenGetStarted() }, scaleTo = 0.98f),
-                                    )
                                 }
                                 else -> Unit
                             }

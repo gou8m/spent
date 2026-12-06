@@ -1,8 +1,13 @@
 package app.spent.ui.screens
 
+import app.spent.data.safeToSpend
+import app.spent.ui.components.FitText
+import app.spent.ui.components.card
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.foundation.Canvas
 import app.spent.ui.components.pressable
-import app.spent.ui.components.StatTile
+import app.spent.ui.components.HeroStats
 import app.spent.ui.components.EmptyState
 import app.spent.data.dateShort
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,7 +65,7 @@ import app.spent.ui.components.SectionHeader
 import app.spent.ui.components.Skeleton
 import app.spent.ui.components.SquareIconButton
 import app.spent.ui.components.SurfaceCard
-import app.spent.ui.components.TransactionRow
+import app.spent.ui.components.TransactionCard
 import app.spent.ui.components.compactMoney
 import app.spent.ui.theme.Spent
 import app.spent.ui.theme.swatchFor
@@ -130,7 +135,13 @@ fun HomeScreen(
             }
         }
 
-        if (data == null) {
+        if (state.stale) {
+            item(key = "stale") { StaleBanner(state.offline, state.refreshing, { container.repo.dashboard.refresh() }, Modifier.padding(horizontal = 20.dp)) }
+        }
+
+        if (state.failed) {
+            item(key = "failed") { LoadFailed(state.error, { container.repo.dashboard.refresh() }) }
+        } else if (data == null) {
             item(key = "skeleton") {
                 Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     Skeleton(Modifier.fillMaxWidth().height(172.dp), RoundedCornerShape(28.dp))
@@ -145,6 +156,7 @@ fun HomeScreen(
                 item(key = "checklist") { GetStartedCard(data.checklist, onOpenAccounts, onAddTransaction, onOpenBudgets, onDismiss = { container.prefs.dismissChecklist() }) }
             }
             item(key = "balance") { BalanceCard(data, container, onOpenAccounts) }
+            safeToSpend(data, currency)?.let { safe -> item(key = "safe") { SafeToSpendCard(safe, currency, onOpenAccounts) } }
             item(key = "cashflow") { CashFlowCard(data.trend, currency) }
             item(key = "recent") {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -157,9 +169,7 @@ fun HomeScreen(
                     if (data.recentTransactions.isEmpty()) {
                         EmptyState("receipt", "No transactions yet", "Add your first expense or income and it will show up here.")
                     } else {
-                        Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            data.recentTransactions.take(6).forEach { tx -> TransactionRow(tx, onClick = { onOpenTransaction(tx.id) }) }
-                        }
+                        TransactionCard(data.recentTransactions.take(6), Modifier.padding(horizontal = 20.dp)) { onOpenTransaction(it.id) }
                     }
                 }
             }
@@ -179,14 +189,10 @@ fun HomeScreen(
                     } else {
                         LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             itemsIndexed(goals.take(6), key = { _, g -> g.id }) { i, goal ->
-                                val bg = when (i % 3) {
-                                    0 -> c.infoSubtle
-                                    1 -> c.accentSubtle
-                                    else -> c.surface2
-                                }
+                                val bg = c.surface2
                                 val fg = when (i % 3) {
                                     0 -> c.info
-                                    1 -> c.accentHover
+                                    1 -> c.accent
                                     else -> c.textPrimary
                                 }
                                 Column(
@@ -224,7 +230,7 @@ private fun GetStartedCard(checklist: app.spent.data.Checklist, onAccounts: () -
         Triple("Set a monthly budget", "See what is left to spend", checklist.setBudget) to onBudgets,
     )
     val doneCount = items.count { it.first.third }
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("Get started", color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("$doneCount of ${items.size} done", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -233,7 +239,7 @@ private fun GetStartedCard(checklist: app.spent.data.Checklist, onAccounts: () -
         items.forEach { (meta, action) ->
             val (label, caption, done) = meta
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (done) c.accentSubtle else c.surface).pressable({ if (!done) action() }, scaleTo = 0.985f).padding(horizontal = 12.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (done) c.accentSubtle else c.surface3).pressable({ if (!done) action() }, scaleTo = 0.985f).padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -254,7 +260,7 @@ private fun GetStartedCard(checklist: app.spent.data.Checklist, onAccounts: () -
 @Composable
 private fun UpcomingCard(data: Dashboard, currency: String, onManage: () -> Unit) {
     val c = Spent.colors
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.surface2).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(28.dp)).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("Upcoming bills", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Manage", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.pressable(onManage, scaleTo = 0.94f).padding(4.dp))
@@ -268,7 +274,7 @@ private fun UpcomingCard(data: Dashboard, currency: String, onManage: () -> Unit
         } else {
             data.upcoming.forEach { tx ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconChip(tx.category?.icon ?: "calendar", tx.category?.color ?: "slate", size = 40.dp, flat = true)
+                    IconChip(tx.category?.icon ?: "calendar", tx.category?.color ?: "slate", size = 40.dp)
                     Column(Modifier.weight(1f)) {
                         Text(tx.title, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(tx.date.dateShort(), color = c.textSecondary, fontSize = 12.sp)
@@ -283,7 +289,7 @@ private fun UpcomingCard(data: Dashboard, currency: String, onManage: () -> Unit
 @Composable
 private fun BudgetsCard(data: Dashboard, currency: String, onViewAll: () -> Unit) {
     val c = Spent.colors
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.surface2).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(28.dp)).padding(horizontal = 20.dp, vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("Budgets", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("View all", color = c.accent, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.pressable(onViewAll, scaleTo = 0.94f).padding(4.dp))
@@ -317,13 +323,33 @@ private fun BalanceCard(data: Dashboard, container: AppContainer, onOpenAccounts
         HeroCard {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Total Balance", color = c.heroText.copy(alpha = 0.85f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.pressable(onOpenAccounts, scaleTo = 0.99f))
-                Text(formatMoney(app.spent.ui.theme.animatedAmount("home.balance", data.totalBalance.toDouble()).let { Math.round(it) }, currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.32).sp, maxLines = 1)
-                Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile("Income", "+" + formatMoney(data.income, currency), Modifier.weight(1f))
-                    StatTile("Spent", "-" + formatMoney(data.expense, currency), Modifier.weight(1f))
-                }
+                FitText(formatMoney(app.spent.ui.theme.animatedAmount("home.balance", data.totalBalance.toDouble()).let { Math.round(it) }, currency), c.heroText, 44.sp, FontWeight.ExtraBold, letterSpacing = (-1.32).sp)
+                HeroStats("Income" to "+" + formatMoney(data.income, currency), "Spent" to "-" + formatMoney(data.expense, currency), modifier = Modifier.padding(top = 4.dp))
             }
         }
+    }
+}
+
+/** The money that is free to spend: after bills due this month and what is set aside for goals. */
+@Composable
+private fun SafeToSpendCard(safe: app.spent.data.SafeToSpend, currency: String, onClick: () -> Unit) {
+    val c = Spent.colors
+    val short = safe.amount < 0
+    Column(
+        Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(24.dp)).pressable(onClick, scaleTo = 0.99f).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LucideIcon("shield-check", size = 16.dp, tint = if (short) c.expense else c.income)
+            Text(if (short) "Short by" else "Safe to spend", color = c.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        FitText(formatMoney(kotlin.math.abs(safe.amount), currency), if (short) c.expense else c.textPrimary, 30.sp, FontWeight.ExtraBold, letterSpacing = (-0.8).sp)
+        val parts = buildList {
+            add("${formatMoney(safe.inSpending, currency, 0)} in your accounts")
+            if (safe.billsDue > 0) add("${formatMoney(safe.billsDue, currency, 0)} bills due this month")
+            if (safe.forGoals > 0) add("${formatMoney(safe.forGoals, currency, 0)} set aside for goals")
+        }
+        Text(parts.joinToString(" − ").replaceFirst(" − ", " − "), color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
     }
 }
 
@@ -334,9 +360,9 @@ private fun CashFlowCard(trend: List<TrendMonth>, currency: String) {
         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Cash flow", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-                Legend(c.income, "Income")
+                Legend(c.accent, "Income")
                 Box(Modifier.width(12.dp))
-                Legend(c.expense, "Expenses")
+                Legend(c.warning, "Expenses")
             }
             BarChart(trend, currency)
         }
@@ -383,8 +409,8 @@ fun BarChart(trend: List<TrendMonth>, currency: String, modifier: Modifier = Mod
             val cx = leftPad + slot * i + slot / 2f
             val incomeH = chartH * (m.income / top.toFloat())
             val expenseH = chartH * (m.expense / top.toFloat())
-            drawRoundRect(c.income, Offset(cx - gap / 2f - barW, topPad + chartH - incomeH), Size(barW, incomeH), CornerRadius(4.dp.toPx()))
-            drawRoundRect(c.expense, Offset(cx + gap / 2f, topPad + chartH - expenseH), Size(barW, expenseH), CornerRadius(4.dp.toPx()))
+            drawRoundRect(c.accent, Offset(cx - gap / 2f - barW, topPad + chartH - incomeH), Size(barW, incomeH), CornerRadius(4.dp.toPx()))
+            drawRoundRect(c.warning, Offset(cx + gap / 2f, topPad + chartH - expenseH), Size(barW, expenseH), CornerRadius(4.dp.toPx()))
             val month = runCatching { YearMonth.parse(m.month).month.getDisplayName(JTextStyle.SHORT, Locale.ENGLISH) }.getOrDefault(m.month)
             val measured = measurer.measure(month, labelStyle)
             drawText(measured, topLeft = Offset(cx - measured.size.width / 2f, topPad + chartH + 6.dp.toPx()))
@@ -413,7 +439,7 @@ private fun niceStep(raw: Double): Double {
 @Composable
 fun ProgressBar(fraction: Float, modifier: Modifier = Modifier, over: Boolean = false, warn: Boolean = false) {
     val c = Spent.colors
-    Box(modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.surface)) {
+    Box(modifier.fillMaxWidth().height(10.dp).clip(CircleShape).background(c.surface3)) {
         Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(10.dp).clip(CircleShape).background(if (over) c.expense else if (warn) c.warning else c.accent))
     }
 }

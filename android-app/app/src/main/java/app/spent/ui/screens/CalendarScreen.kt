@@ -1,5 +1,14 @@
 package app.spent.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import app.spent.ui.components.Segmented
+import app.spent.ui.components.FitText
+import app.spent.ui.components.card
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.spent.core.ApiException
+import app.spent.ui.components.RetryNote
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -63,12 +72,10 @@ import app.spent.ui.components.LucideIcon
 import app.spent.ui.components.PrimaryButton
 import app.spent.ui.components.SectionLabel
 import app.spent.ui.components.Skeleton
-import app.spent.ui.components.SlidingTabs
 import app.spent.ui.components.SpentSheet
 import app.spent.ui.components.SquareIconButton
-import app.spent.ui.components.StatTile
 import app.spent.ui.components.compactMoney
-import app.spent.ui.components.TransactionRow
+import app.spent.ui.components.TransactionCard
 import app.spent.ui.components.pressable
 import app.spent.ui.theme.Spent
 import java.time.DayOfWeek
@@ -80,9 +87,10 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val GOAL_DOT = Color(0xFF6B4FB3)
-private val BUDGET_DOT = Color(0xFF0F8F82)
-private val HOLIDAY_DOT = Color(0xFFC2417A)
+// Mid tones that read on both the light and the dark ground.
+private val GOAL_DOT = Color(0xFF7C5CD6)
+private val BUDGET_DOT = Color(0xFF0F9488)
+private val HOLIDAY_DOT = Color(0xFFD0457F)
 
 private fun kindDot(kind: String, bill: Color, loan: Color): Color = when (kind) {
     "BILL" -> bill
@@ -133,13 +141,34 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
     var accountMenu by remember { mutableStateOf(false) }
     val key = month.toString()
 
-    LaunchedEffect(key) {
-        if (cache[key] == null) runCatching { container.repo.calendarMonth(key) }.onSuccess { cache[key] = it }
-        for (m in listOf(month.minusMonths(1), month.plusMonths(1))) {
-            if (cache[m.toString()] == null) runCatching { container.repo.calendarMonth(m.toString()) }.onSuccess { cache[m.toString()] = it }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
+    var attempt by remember { mutableStateOf(0) }
+    val loadedAt = remember { mutableMapOf<String, Int>() }
+    val errors = remember { mutableStateMapOf<String, ApiException>() }
+    var agendaFailed by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+
+    LaunchedEffect(key, tick, attempt) {
+        suspend fun load(m: String) {
+            if (cache[m] != null && loadedAt[m] == tick) return
+            try {
+                cache[m] = container.repo.calendarMonth(m)
+                loadedAt[m] = tick
+                errors.remove(m)
+            } catch (e: ApiException) {
+                errors[m] = e
+            }
         }
+        loading = true
+        load(key)
+        loading = false
+        for (m in listOf(month.minusMonths(1), month.plusMonths(1))) load(m.toString())
     }
-    LaunchedEffect(Unit) { agenda = runCatching { container.repo.calendarAgenda() }.getOrNull() }
+    LaunchedEffect(tick, attempt) {
+        val loaded = runCatching { container.repo.calendarAgenda() }.getOrNull()
+        if (loaded != null) agenda = loaded
+        agendaFailed = loaded == null
+    }
 
     val data = cache[key]
     val days = remember(data, type, accountId) {
@@ -191,7 +220,7 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
     ) {
         item(key = "head") {
             BackHeader("Calendar", onBack, Modifier.statusBarsPadding().padding(top = 20.dp)) {
-                Box(Modifier.height(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface2).pressable({ direction = if (month.isBefore(YearMonth.now())) 1 else -1; month = YearMonth.now(); selected = null }, scaleTo = 0.95f).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.height(44.dp).card(RoundedCornerShape(14.dp)).pressable({ direction = if (month.isBefore(YearMonth.now())) 1 else -1; month = YearMonth.now(); selected = null }, scaleTo = 0.95f).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                     Text("Today", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
@@ -203,24 +232,43 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
                 SquareIconButton("chevron-right", "Next month", { direction = 1; month = month.plusMonths(1); selected = null })
             }
         }
-        item(key = "hero") {
-            Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(horizontal = 24.dp, vertical = 20.dp)) {
-                Text("Spent in ${month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text(formatMoney(expense, currency), color = c.heroText, fontSize = 36.sp, lineHeight = 45.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.1).sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
-                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    StatTile("Money in", "+" + formatMoney(income, currency), Modifier.weight(1f))
-                    val net = income - expense
-                    StatTile("Net", (if (net >= 0) "+" else "-") + formatMoney(abs(net), currency), Modifier.weight(1f))
+        val error = errors[key]
+        if (data != null && error != null) {
+            item(key = "stale") { StaleBanner(error.isNetwork, loading, { attempt++ }, Modifier.padding(horizontal = 20.dp)) }
+        }
+        if (data == null && error != null && !loading) {
+            item(key = "failed") { LoadFailed(error.message, { attempt++ }) }
+        } else if (data == null) {
+            item(key = "wait") { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(180.dp), RoundedCornerShape(28.dp)) }
+        } else item(key = "hero") {
+            Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val net = income - expense
+                // How much of what came in has gone out.
+                val share = if (income > 0) (expense.toDouble() / income * 100).roundToInt() else null
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(20.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Spent in ${month.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}", color = c.heroTextSecondary, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                        if (share != null) Text("$share% of money in", color = c.heroTextSecondary, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    FitText(formatMoney(expense, currency), c.heroText, 36.sp, FontWeight.ExtraBold, Modifier.padding(top = 2.dp), letterSpacing = (-1.1).sp)
+                    Box(Modifier.padding(top = 12.dp).fillMaxWidth().height(10.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f))) {
+                        val filled = if (share != null) (share / 100f).coerceIn(0f, 1f) else if (expense > 0) 1f else 0f
+                        if (filled > 0f) Box(Modifier.fillMaxWidth(filled).fillMaxHeight().clip(CircleShape).background(if (net < 0) c.heroExpense else Color(0xFF8CA6FF)))
+                    }
+                    Row(Modifier.padding(top = 10.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        BarFigure("In", formatMoney(income, currency), c.heroText)
+                        BarFigure(if (net >= 0) "Left" else "Over by", formatMoney(abs(net), currency), if (net >= 0) c.heroIncome else c.heroExpense)
+                    }
                 }
                 if (elapsed > 0) {
-                    Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CalHeroStat("A day", formatMoney(perDay, currency, 0), Modifier.weight(1f))
-                        CalHeroStat(
-                            if (biggest != null) "Biggest day, ${biggest.key.fmtShort()}" else "Biggest day",
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DayTile(formatMoney(perDay, currency, 0), "a day", Modifier.weight(1f))
+                        DayTile(
                             if (biggest != null) formatMoney(biggest.value.expense, currency, 0) else "none",
+                            if (biggest != null) "biggest, ${biggest.key.fmtShort()}" else "biggest day",
                             Modifier.weight(1f),
                         )
-                        CalHeroStat("No-spend days", noSpend.toString(), Modifier.weight(1f))
+                        DayTile(noSpend.toString(), "no-spend day${if (noSpend == 1) "" else "s"}", Modifier.weight(1f))
                     }
                 }
             }
@@ -228,11 +276,11 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
         if (otherCurrency) item(key = "other") { Text("Totals count $currency only; other-currency transactions are listed on their day.", color = c.textSecondary, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 24.dp)) }
         item(key = "filters") {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SlidingTabs(listOf("all" to "All", "EXPENSE" to "Spent", "INCOME" to "Income", "BILLS" to "Bills"), type, { type = it })
+                Segmented(listOf("all" to "All", "EXPENSE" to "Spent", "INCOME" to "Income", "BILLS" to "Bills"), type, { type = it }, Modifier.fillMaxWidth())
                 if (accounts.size > 1) {
                     Box {
                         Row(
-                            Modifier.fillMaxWidth().height(44.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable({ accountMenu = true }, scaleTo = 0.99f).padding(horizontal = 16.dp),
+                            Modifier.fillMaxWidth().height(44.dp).card(RoundedCornerShape(18.dp)).pressable({ accountMenu = true }, scaleTo = 0.99f).padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(accounts.firstOrNull { it.id == accountId }?.name ?: "All accounts", color = if (accountId == null) c.textSecondary else c.textPrimary, fontSize = 15.sp, fontWeight = if (accountId == null) FontWeight.Normal else FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -246,9 +294,9 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
                 }
             }
         }
-        item(key = "grid") {
+        if (data != null) item(key = "grid") {
             Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(12.dp)) {
+                Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(12.dp)) {
                     Row(Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
                         listOf("S", "M", "T", "W", "T", "F", "S").forEach { d -> Text(d, color = c.textSecondary, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.weight(1f)) }
                     }
@@ -286,8 +334,9 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
                 Text("The next 30 days: bills, loans, goal dates and holidays.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 12.dp))
                 val list = agenda
                 when {
+                    list == null && agendaFailed -> RetryNote("Couldn't load what is coming up.", { agendaFailed = false; attempt++ })
                     list == null -> Skeleton(Modifier.fillMaxWidth().height(70.dp))
-                    list.isEmpty() -> Text("Nothing coming up in the next 30 days.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 32.dp))
+                    list.isEmpty() -> Text("Nothing coming up in the next 30 days.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 32.dp))
                     else -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         list.forEach { item -> AgendaRow(item, currency, inSheet = false) { val d = item.date.toDeviceDate(); direction = if (YearMonth.from(d).isAfter(month)) 1 else -1; month = YearMonth.from(d); selected = d } }
                     }
@@ -301,7 +350,7 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
         SpentSheet(onDismiss = { selected = null }) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 app.spent.ui.components.SheetTitleRow(day.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.ENGLISH))) { selected = null }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (info != null && info.count > 0) "Net for the day" else "Nothing recorded", color = c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                     if (info != null && info.count > 0) {
                         val net = info.income - info.expense
@@ -317,7 +366,7 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
                 if (info != null && info.txs.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         SectionLabel("Transactions")
-                        info.txs.forEach { tx -> TransactionRow(tx, onClick = { selected = null; onOpenTransaction(tx.id) }) }
+                        TransactionCard(info.txs) { selected = null; onOpenTransaction(it.id) }
                     }
                 }
                 PrimaryButton("Add transaction on ${day.fmtShort()}", { selected = null; onAddTransaction(day) }, Modifier.fillMaxWidth(), icon = "plus")
@@ -327,11 +376,20 @@ fun CalendarScreen(container: AppContainer, onBack: () -> Unit, onOpenTransactio
 }
 
 @Composable
-private fun CalHeroStat(label: String, value: String, modifier: Modifier) {
+private fun BarFigure(label: String, value: String, valueColor: Color) {
     val c = Spent.colors
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, color = c.heroTextSecondary, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-        Text(value, color = c.heroText, fontSize = 13.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(label, color = c.heroTextSecondary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text(value, color = valueColor, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+private fun DayTile(value: String, label: String, modifier: Modifier) {
+    val c = Spent.colors
+    Column(modifier.card(RoundedCornerShape(18.dp)).padding(horizontal = 6.dp, vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        FitText(value, c.textPrimary, 15.sp, FontWeight.Bold)
+        Text(label, color = c.textSecondary, fontSize = 11.sp, lineHeight = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -339,12 +397,12 @@ private fun CalHeroStat(label: String, value: String, modifier: Modifier) {
 private fun DayCell(day: LocalDate, info: DayInfo?, maxExpense: Long, currency: String, selected: Boolean, today: Boolean, onClick: () -> Unit) {
     val c = Spent.colors
     val heat = if (info != null && maxExpense > 0) info.expense.toFloat() / maxExpense else 0f
-    val base = if (!selected && heat > 0f) lerp(c.surface, c.expense, (8 + heat * 26).roundToInt() / 100f) else c.surface
+    val base = if (!selected && heat > 0f) lerp(c.surface3, c.expense, (8 + heat * 26).roundToInt() / 100f) else c.surface3
     val dots = buildList {
         if (info != null) {
             if (info.income > 0) add(c.income)
             if (info.hasBill) add(c.warning)
-            for (k in listOf("LOAN", "GOAL", "BUDGET", "HOLIDAY")) if (info.items.any { it.kind == k }) add(kindDot(k, c.warning, c.info))
+            for (k in listOf("LOAN", "HOLIDAY")) if (info.items.any { it.kind == k }) add(kindDot(k, c.warning, c.info))
         }
     }
     val shape = RoundedCornerShape(14.dp)
@@ -373,18 +431,33 @@ private fun DayCell(day: LocalDate, info: DayInfo?, maxExpense: Long, currency: 
 @Composable
 private fun Legend() {
     val c = Spent.colors
-    val entries = listOf(c.income to "Income") + listOf("BILL", "LOAN", "GOAL", "BUDGET", "HOLIDAY").map { kindDot(it, c.warning, c.info) to kindLabel(it) }
-    androidx.compose.foundation.layout.FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        entries.forEach { (color, label) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Box(Modifier.size(8.dp).background(color, CircleShape))
-                Text(label, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+    val entries = listOf(c.income to "Income") + listOf("BILL", "LOAN", "HOLIDAY").map { kindDot(it, c.warning, c.info) to kindLabel(it) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        entries.chunked(2).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { (color, label) ->
+                    LegendPill(label, Modifier.weight(1f)) { Box(Modifier.size(8.dp).background(color, CircleShape)) }
+                }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(Modifier.size(width = 20.dp, height = 8.dp).background(c.expense.copy(alpha = 0.4f), CircleShape))
-            Text("Spending (darker = more)", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
+        LegendPill("Spending: darker means more", Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                listOf(0.18f, 0.36f, 0.55f).forEach { Box(Modifier.size(8.dp).background(c.expense.copy(alpha = it), CircleShape)) }
+            }
         }
+    }
+}
+
+@Composable
+private fun LegendPill(label: String, modifier: Modifier, mark: @Composable () -> Unit) {
+    val c = Spent.colors
+    Row(
+        modifier.height(34.dp).card(CircleShape).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        mark()
+        Text(label, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -406,7 +479,7 @@ private fun AgendaRow(item: CalendarItem, currency: String, inSheet: Boolean, on
         if (item.overdue) append(" · overdue")
     }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface2).then(if (!inSheet) Modifier.pressable(onClick, scaleTo = 0.985f) else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).then(if (!inSheet) Modifier.pressable(onClick, scaleTo = 0.985f) else Modifier).padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

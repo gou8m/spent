@@ -1,5 +1,9 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.FitText
+import app.spent.ui.components.RetryNote
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +33,7 @@ import app.spent.data.toMajor
 import app.spent.data.toMinor
 import app.spent.ui.components.BackHeader
 import app.spent.ui.components.LucideIcon
-import app.spent.ui.components.StatTile
+import app.spent.ui.components.HeroStats
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -99,7 +103,12 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
                 }
             }
         }
-        if (accounts == null) {
+        if (state.stale) {
+            item(key = "stale") { StaleBanner(state.offline, state.refreshing, { container.repo.accounts.refresh() }, Modifier.padding(horizontal = 20.dp)) }
+        }
+        if (state.failed) {
+            item(key = "failed") { LoadFailed(state.error, { container.repo.accounts.refresh() }) }
+        } else if (accounts == null) {
             items(4, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(84.dp)) }
         } else if (accounts.isEmpty()) {
             item {
@@ -118,11 +127,8 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
                     Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(24.dp),
                 ) {
                     Text("Net worth", color = c.heroTextSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                    Text(formatMoney(app.spent.ui.theme.animatedAmount("accounts.net", (assets - owed).toDouble()).roundToLong(), currency), color = c.heroText, fontSize = 44.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.3).sp, maxLines = 1, modifier = Modifier.padding(top = 8.dp))
-                    Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        StatTile("Assets", formatMoney(assets, currency), Modifier.weight(1f))
-                        StatTile("Owed", formatMoney(owed, currency), Modifier.weight(1f))
-                    }
+                    FitText(formatMoney(app.spent.ui.theme.animatedAmount("accounts.net", (assets - owed).toDouble()).roundToLong(), currency), c.heroText, 44.sp, FontWeight.ExtraBold, Modifier.padding(top = 8.dp), letterSpacing = (-1.3).sp)
+                    HeroStats("Assets" to formatMoney(assets, currency), "Owed" to formatMoney(owed, currency), modifier = Modifier.padding(top = 14.dp))
                     if (active.any { it.currency != currency }) {
                         Text("Other-currency accounts are not included above.", color = c.heroTextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                     }
@@ -154,7 +160,8 @@ fun AccountsScreen(container: AppContainer, onBack: () -> Unit, onOpenLoans: () 
             item(key = "loans") {
                 Column(Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionLabel("Loans", Modifier.padding(horizontal = 24.dp))
-                    LoansCard(loans.data, currency, onOpenLoans)
+                    if (loans.failed) RetryNote("Couldn't load your loans.", { container.repo.loans.refresh() }, Modifier.padding(horizontal = 20.dp))
+                    else LoansCard(loans.data, currency, onOpenLoans)
                 }
             }
             if (archived.isNotEmpty()) {
@@ -201,17 +208,16 @@ private fun AccountCard(a: Account, held: Long?, onClick: () -> Unit, index: Int
         hasLimit -> "$typeLabel · Limit ${formatMoney(limit!!, a.currency)}"
         bankLabel != null -> "$bankLabel account"
         else -> typeLabel
-    } + if (a.isArchived) " · Archived" else ""
+    } + (a.last4?.takeIf { it.isNotBlank() }?.let { " · ••$it" } ?: "") + if (a.isArchived) " · Archived" else ""
     val balance = a.balance ?: a.startingBalance
     val pct = if (hasLimit && limit!! > 0) ((-balance).toDouble() / limit * 100).coerceIn(0.0, 100.0) else 0.0
     SurfaceCard(Modifier.fadeUpOnAppear(index).padding(horizontal = 20.dp).alpha(if (a.isArchived) 0.6f else 1f), onClick = if (reorder == null) onClick else null) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconChip(a.icon, a.color, size = 52.dp, flat = true)
+                IconChip(a.icon, a.color, size = 52.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(a.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(subtitle, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if ((held ?: 0) > 0) Text("${formatMoney(held!!, a.currency)} set aside for goals", color = c.accentHover, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.name, color = c.textPrimary, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(subtitle, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
                 if (reorder != null) {
                     Column {
@@ -221,6 +227,9 @@ private fun AccountCard(a: Account, held: Long?, onClick: () -> Unit, index: Int
                 } else {
                     Text(formatMoney(balance, a.currency), color = c.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
+            }
+            if ((held ?: 0) > 0 && reorder == null) {
+                Text("${formatMoney(held!!, a.currency)} set aside for goals", color = c.accentHover, fontSize = 12.5.sp, lineHeight = 17.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 10.dp))
             }
             if (hasLimit && reorder == null) {
                 Column(Modifier.padding(top = 12.dp)) {

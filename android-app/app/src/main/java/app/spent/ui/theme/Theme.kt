@@ -18,39 +18,39 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.spent.R
 
-val PlusJakarta = FontFamily(
-    Font(R.font.plus_jakarta_sans_400, FontWeight.Normal),
-    Font(R.font.plus_jakarta_sans_500, FontWeight.Medium),
-    Font(R.font.plus_jakarta_sans_600, FontWeight.SemiBold),
-    Font(R.font.plus_jakarta_sans_700, FontWeight.Bold),
-    Font(R.font.plus_jakarta_sans_800, FontWeight.ExtraBold),
+val Inter = FontFamily(
+    Font(R.font.inter_400, FontWeight.Normal),
+    Font(R.font.inter_500, FontWeight.Medium),
+    Font(R.font.inter_600, FontWeight.SemiBold),
+    Font(R.font.inter_700, FontWeight.Bold),
+    Font(R.font.inter_800, FontWeight.ExtraBold),
 )
 
 private fun style(size: Int, weight: FontWeight, spacing: Double = 0.0, line: Int = size + 6) =
-    TextStyle(fontFamily = PlusJakarta, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp)
+    TextStyle(fontFamily = Inter, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp, letterSpacing = spacing.sp)
 
 val SpentTypography = Typography(
-    displayLarge = style(44, FontWeight.ExtraBold, -1.5, 48),
-    displayMedium = style(34, FontWeight.ExtraBold, -1.0, 40),
-    headlineLarge = style(28, FontWeight.ExtraBold, -0.5, 34),
-    headlineMedium = style(26, FontWeight.ExtraBold, -0.5, 32),
-    headlineSmall = style(22, FontWeight.ExtraBold, -0.3, 28),
-    titleLarge = style(20, FontWeight.ExtraBold, -0.3, 26),
-    titleMedium = style(16, FontWeight.Bold, 0.0, 22),
+    displayLarge = style(44, FontWeight.ExtraBold, -1.6, 50),
+    displayMedium = style(34, FontWeight.Bold, -1.1, 40),
+    headlineLarge = style(28, FontWeight.Bold, -0.8, 34),
+    headlineMedium = style(26, FontWeight.Bold, -0.6, 32),
+    headlineSmall = style(22, FontWeight.Bold, -0.4, 28),
+    titleLarge = style(19, FontWeight.Bold, -0.3, 26),
+    titleMedium = style(16, FontWeight.SemiBold, 0.0, 22),
     titleSmall = style(14, FontWeight.Bold, 0.0, 20),
     bodyLarge = style(16, FontWeight.Normal, 0.0, 24),
     bodyMedium = style(14, FontWeight.Normal, 0.0, 20),
     bodySmall = style(12, FontWeight.Normal, 0.0, 16),
-    labelLarge = style(15, FontWeight.Bold, 0.0, 20),
-    labelMedium = style(13, FontWeight.Bold, 0.0, 18),
-    labelSmall = style(11, FontWeight.Bold, 0.2, 14),
+    labelLarge = style(15, FontWeight.SemiBold, 0.0, 20),
+    labelMedium = style(13, FontWeight.SemiBold, 0.0, 18),
+    labelSmall = style(11, FontWeight.SemiBold, 0.0, 14),
 )
 
 private val SpentShapes = Shapes(
     extraSmall = RoundedCornerShape(10.dp),
     small = RoundedCornerShape(14.dp),
     medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(22.dp),
+    large = RoundedCornerShape(24.dp),
     extraLarge = RoundedCornerShape(28.dp),
 )
 
@@ -72,8 +72,8 @@ fun SpentTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable 
     }
     CompositionLocalProvider(LocalSpentColors provides colors) {
         MaterialTheme(colorScheme = scheme, typography = SpentTypography, shapes = SpentShapes) {
-            // The website sets line height at 1.5 times the text size; without this every line would use the roomier Material default.
-            androidx.compose.material3.ProvideTextStyle(TextStyle(fontFamily = PlusJakarta, lineHeight = 1.5.em, letterSpacing = 0.sp), content)
+            // Figures line up in columns, and lines are set tighter than the roomier Material default.
+            androidx.compose.material3.ProvideTextStyle(TextStyle(fontFamily = Inter, lineHeight = 1.4.em, letterSpacing = 0.sp, fontFeatureSettings = "tnum"), content)
         }
     }
 }

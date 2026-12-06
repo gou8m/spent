@@ -51,3 +51,4 @@ next-env.d.ts
 
 # design mockups (local only)
 /mockups/
+android-app/.kotlin/

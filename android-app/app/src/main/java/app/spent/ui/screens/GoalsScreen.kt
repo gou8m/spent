@@ -1,5 +1,13 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.spoken
+import app.spent.ui.components.readyToOpen
+import app.spent.ui.components.closeSheet
+import app.spent.ui.components.FitText
+import app.spent.ui.components.card
+import app.spent.ui.components.RetryNote
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import app.spent.ui.components.pressable
 import app.spent.data.toMinor
 import app.spent.data.toMajor
@@ -113,18 +121,23 @@ fun GoalsScreen(container: AppContainer, onBack: () -> Unit) {
     var open by remember { mutableStateOf<Goal?>(null) }
     var editing by remember { mutableStateOf<Goal?>(null) }
     var adding by remember { mutableStateOf(false) }
-    val sky = if (c.isDark) Color(0xFF0F1D2B) else Color(0xFFC4E4FF)
-    val skyText = if (c.isDark) Color(0xFFCFE8FF) else Color(0xFF123049)
-    val skyText2 = if (c.isDark) Color(0xFFA9CBE8) else Color(0xFF26506F)
+    val sky = c.infoSubtle
+    val skyText = c.textPrimary
+    val skyText2 = c.textSecondary
 
     LazyColumn(Modifier.fillMaxSize().background(c.bg), contentPadding = PaddingValues(bottom = 160.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         item(key = "head") {
             Row(Modifier.statusBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Goals", color = c.accentHover, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, modifier = Modifier.weight(1f))
+                Text("Goals", color = c.textPrimary, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.6).sp, modifier = Modifier.weight(1f))
                 SquareIconButton("plus", "New goal", { adding = true }, filled = true)
             }
         }
-        if (goals == null) {
+        if (state.stale) {
+            item(key = "stale") { StaleBanner(state.offline, state.refreshing, { container.repo.goals.refresh() }, Modifier.padding(horizontal = 20.dp)) }
+        }
+        if (state.failed) {
+            item(key = "failed") { LoadFailed(state.error, { container.repo.goals.refresh() }) }
+        } else if (goals == null) {
             items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(110.dp)) }
         } else if (goals.isEmpty()) {
             item(key = "empty") { EmptyState("target", "No goals yet", "Set a savings target and track your progress toward it.") }
@@ -141,7 +154,7 @@ fun GoalsScreen(container: AppContainer, onBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    ProgressRing(closest.percent, 124.dp, Color.White, Color(0xFF1B4F7A)) {
+                    ProgressRing(closest.percent, 124.dp, c.surface2, c.info) {
                         Text("${closest.percent.roundToInt()}%", color = skyText, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                     }
                     Column(Modifier.weight(1f)) {
@@ -229,8 +242,10 @@ internal fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () ->
     var contribute by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
-    LaunchedEffect(goal.id, reload) {
-        contributions = runCatching {
+    var contributionsFailed by remember { mutableStateOf(false) }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
+    LaunchedEffect(goal.id, reload, tick) {
+        val loaded = runCatching {
             val raw = container.api.query("goalContributions", kotlinx.serialization.json.buildJsonObject { put("id", goal.id) })
             (raw as kotlinx.serialization.json.JsonArray).map { el ->
                 val o = el as kotlinx.serialization.json.JsonObject
@@ -244,28 +259,31 @@ internal fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () ->
                     ((o["account"] as? kotlinx.serialization.json.JsonObject)?.get("name") as? kotlinx.serialization.json.JsonPrimitive)?.content ?: "",
                 )
             }
-        }.getOrNull() ?: emptyList()
+        }.getOrNull()
+        if (loaded != null) contributions = loaded
+        contributionsFailed = loaded == null
     }
-    val sky = if (c.isDark) Color(0xFF0F1D2B) else Color(0xFFC4E4FF)
-    val skyText = if (c.isDark) Color(0xFFCFE8FF) else Color(0xFF123049)
-    val skyText2 = if (c.isDark) Color(0xFFA9CBE8) else Color(0xFF26506F)
+    val sky = c.infoSubtle
+    val skyText = c.textPrimary
+    val skyText2 = c.textSecondary
     val months = monthsLeft(goal)
     val monthly = months?.let { goal.remaining.toDouble() / it }
     val active = goal.status == "ACTIVE"
 
+    if (!readyToOpen(contributions != null || contributionsFailed)) return
     DetailSheet("Goal details", onClose) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(sky).padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            ProgressRing(goal.percent, 168.dp, Color.White, Color(0xFF1B4F7A)) {
+            ProgressRing(goal.percent, 168.dp, c.surface2, c.info) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("${goal.percent.roundToInt()}%", color = skyText, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp)
                     Text("saved", color = skyText2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-            Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.padding(top = 14.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("Saved" to goal.currentAmount, "Target" to goal.targetAmount, "To go" to goal.remaining).forEach { (label, value) ->
-                    Column {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(label, color = skyText2, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
-                        Text(formatMoney(value, goal.currency), color = skyText, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 2.dp))
+                        FitText(formatMoney(value, goal.currency), skyText, 18.sp, FontWeight.Bold, Modifier.padding(top = 2.dp))
                     }
                 }
             }
@@ -294,18 +312,20 @@ internal fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () ->
             Text("Contributions", color = c.textPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp)
             Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val list = contributions
-                if (list == null) {
+                if (list == null && contributionsFailed) {
+                    RetryNote("Couldn't load the contributions.", { contributionsFailed = false; reload++ })
+                } else if (list == null) {
                     Text("Loading…", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
                 } else if (list.isEmpty()) {
                     Text("No contributions yet.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
                 } else {
                     list.forEach { t ->
                         Row(
-                            Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 12.dp),
+                            Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("plus", size = 18.dp, tint = c.accent) }
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("plus", size = 18.dp, tint = c.accent) }
                             Column(Modifier.weight(1f)) {
                                 Text(t.title, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text("${t.date.fmtShort()} · from ${t.account}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
@@ -330,7 +350,7 @@ internal fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () ->
                             toast(context, problem)
                         } else {
                             toast(context, if (goal.status == "ARCHIVED") "Goal unarchived" else "Goal archived")
-                            onClose()
+                            closeSheet(onClose)
                         }
                     }
                 },
@@ -363,7 +383,7 @@ internal fun GoalDetailSheet(container: AppContainer, goal: Goal, onClose: () ->
                     } else {
                         val archived = (obj?.get("archived") as? kotlinx.serialization.json.JsonPrimitive)?.content == "true"
                         toast(context, if (archived) "Goal archived (it has contributions)" else "Goal deleted")
-                        onClose()
+                        closeSheet(onClose)
                     }
                 }
             },
@@ -418,9 +438,9 @@ private fun ContributeSheet(container: AppContainer, goal: Goal, onClose: () -> 
         saving = saving,
         error = error,
     ) {
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface2).padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().card(RoundedCornerShape(24.dp)).padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconChip(goal.icon, goal.color, size = 44.dp, flat = true)
+                IconChip(goal.icon, goal.color, size = 44.dp)
                 Column(Modifier.weight(1f)) {
                     Text(goal.name, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${formatMoney(goal.currentAmount, goal.currency)} of ${formatMoney(goal.targetAmount, goal.currency)}", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
@@ -438,7 +458,7 @@ private fun ContributeSheet(container: AppContainer, goal: Goal, onClose: () -> 
         if (goal.account != null) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("Saved in")
-                Box(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.fillMaxWidth().height(52.dp).card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp), contentAlignment = Alignment.CenterStart) {
                     Text(goal.account.name, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
                 Text(
@@ -516,7 +536,7 @@ fun GoalFormSheet(container: AppContainer, editing: Goal?, onClose: () -> Unit, 
                 error = problem
             } else {
                 toast(context, if (editing != null) "Goal updated" else "Goal created")
-                onSaved()
+                closeSheet(onSaved)
             }
         }
     }
@@ -529,6 +549,7 @@ fun GoalFormSheet(container: AppContainer, editing: Goal?, onClose: () -> Unit, 
         saving = saving,
         error = error,
     ) {
+        BootstrapNotice(container)
         PillField("Name", name, { name = it }, placeholder = "e.g. Emergency fund", error = nameError)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             AmountField(target, { target = it }, currency, Modifier.weight(1f), label = "Target amount", big = false, error = targetError)
@@ -536,13 +557,13 @@ fun GoalFormSheet(container: AppContainer, editing: Goal?, onClose: () -> Unit, 
                 SectionLabel("Target date")
                 val d = date
                 Row(
-                    Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(20.dp)).background(c.surface2).pressable({ pickDate = true }, scaleTo = 0.985f).padding(horizontal = 14.dp),
+                    Modifier.fillMaxWidth().height(56.dp).card(RoundedCornerShape(20.dp)).pressable({ pickDate = true }, scaleTo = 0.985f).padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     LucideIcon("calendar", size = 16.dp, tint = c.textSecondary)
                     Text(d?.fmtLong() ?: "Optional", color = if (d == null) c.textSecondary else c.textPrimary, fontSize = 14.sp, fontWeight = if (d == null) FontWeight.Normal else FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
-                    if (d != null) Box(Modifier.size(24.dp).pressable({ date = null }, scaleTo = 0.85f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 16.dp, tint = c.textSecondary) }
+                    if (d != null) Box(Modifier.spoken("Clear date").size(24.dp).pressable({ date = null }, scaleTo = 0.85f), contentAlignment = Alignment.Center) { LucideIcon("x", size = 16.dp, tint = c.textSecondary) }
                 }
             }
         }
@@ -578,6 +599,6 @@ fun GoalFormSheet(container: AppContainer, editing: Goal?, onClose: () -> Unit, 
             SectionLabel("Colour")
             SwatchPicker(color, if (color in WEB_GOAL_COLORS) WEB_GOAL_COLORS else listOf(color) + WEB_GOAL_COLORS) { color = it }
         }
-        if (editing != null) SecondaryButton("Discard", onClose, Modifier.fillMaxWidth())
+        if (editing != null) SecondaryButton("Discard", { closeSheet(onClose) }, Modifier.fillMaxWidth())
     }
 }

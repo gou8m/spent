@@ -90,7 +90,7 @@ fun VerifyLinkScreen(container: AppContainer, change: Boolean, token: String, on
         failed,
         if (failed) "Verification failed" else if (change) "Email changed" else "Email verified",
         error ?: if (change) "Your new email is now your sign-in email." else "You can now sign in to your account.",
-    ) { PrimaryButton(if (change) "Done" else "Go to sign in", onDone, large = true, corner = 20.dp, bold = true) }
+    ) { PrimaryButton(if (change) "Done" else "Go to sign in", onDone, large = true) }
 }
 
 /** The reset link from "Forgot password": checks the link, then asks for the new password twice. */
@@ -113,14 +113,14 @@ fun ResetPasswordScreen(container: AppContainer, token: String, onForgot: () -> 
     }
     when {
         done -> AuthStatus("circle-check", false, "Password updated", "Sign in with your new password.") {
-            PrimaryButton("Go to sign in", onDone, large = true, corner = 20.dp, bold = true)
+            PrimaryButton("Go to sign in", onDone, large = true)
         }
         link == "expired" || link == "invalid" -> AuthStatus(
             "circle-x", true,
             if (link == "expired") "This link has expired" else "This link cannot be used",
             if (link == "expired") "Reset links work for 1 hour." else "It may have been used already, or a newer link was sent.",
         ) {
-            PrimaryButton("Get a new link", onForgot, large = true, corner = 20.dp, bold = true)
+            PrimaryButton("Get a new link", onForgot, large = true)
             SecondaryButton("Back to sign in", onDone, Modifier.fillMaxWidth())
         }
         else -> Column(
@@ -154,7 +154,7 @@ fun ResetPasswordScreen(container: AppContainer, token: String, onForgot: () -> 
                             else error = problem
                         }
                     },
-                    loading = busy, large = true, corner = 20.dp, bold = true, enabled = password.isNotEmpty() && confirm.isNotEmpty(),
+                    loading = busy, large = true, enabled = password.isNotEmpty() && confirm.isNotEmpty(),
                 )
             }
         }
@@ -165,7 +165,7 @@ fun ResetPasswordScreen(container: AppContainer, token: String, onForgot: () -> 
 @Composable
 fun SessionEndedScreen(onSignIn: () -> Unit, onCreate: () -> Unit) {
     AuthStatus("log-out", false, "You are signed out", "Your session ended, or this account no longer exists.") {
-        PrimaryButton("Sign in", onSignIn, large = true, corner = 20.dp, bold = true)
+        PrimaryButton("Sign in", onSignIn, large = true)
         SecondaryButton("Create an account", onCreate, Modifier.fillMaxWidth())
     }
 }

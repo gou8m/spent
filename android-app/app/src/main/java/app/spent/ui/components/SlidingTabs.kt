@@ -31,7 +31,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.animateDpAsState
 import app.spent.ui.theme.Spent
 
-/** The website's pill switcher: a green pill glides under the chosen option with a soft spring. */
+/** A pill switcher: a white pill glides under the chosen option with a soft spring. */
 @Composable
 fun <T> SlidingTabs(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
     val c = Spent.colors
@@ -41,18 +41,18 @@ fun <T> SlidingTabs(options: List<Pair<T, String>>, selected: T, onSelect: (T) -
     val startPx = (0 until index).sumOf { widths[it] ?: 0 }
     val start by animateDpAsState(with(density) { startPx.toDp() } + 4.dp * index, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), label = "tabStart")
     val width by animateDpAsState(with(density) { (widths[index] ?: 0).toDp() }, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow), label = "tabWidth")
-    Box(modifier.clip(CircleShape).background(c.surface2).padding(4.dp)) {
+    Box(modifier.clip(CircleShape).background(c.surface3).padding(4.dp)) {
         if ((widths[index] ?: 0) > 0) {
             Box(
                 Modifier.offset(x = start).width(width).height(36.dp)
-                    .shadow(6.dp, CircleShape, ambientColor = c.accent.copy(alpha = 0.25f), spotColor = c.accent.copy(alpha = 0.25f))
-                    .background(c.accent, CircleShape),
+                    .shadow(2.dp, CircleShape, ambientColor = c.overlay, spotColor = c.overlay)
+                    .background(c.segmentOn, CircleShape),
             )
         }
         Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)) {
             options.forEachIndexed { i, (value, label) ->
                 val on = i == index
-                val tint by animateColorAsState(if (on) c.textOnAccent else c.textPrimary, label = "tabTint")
+                val tint by animateColorAsState(if (on) c.textPrimary else c.textSecondary, label = "tabTint")
                 Box(
                     Modifier.height(36.dp).onSizeChanged { widths[i] = it.width }
                         .clip(CircleShape)

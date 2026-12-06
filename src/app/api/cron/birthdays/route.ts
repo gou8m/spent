@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/db";
 import { sendBirthdayEmail } from "@/lib/email";
+import { runDeletionJob } from "@/lib/account-deletion";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export async function GET(request: Request) {
     SELECT "id", "email", "name" FROM "User"
     WHERE "dateOfBirth" IS NOT NULL
       AND "emailVerified" IS NOT NULL
+      AND "deletionDueAt" IS NULL
       AND ("lastBirthdayWishYear" IS NULL OR "lastBirthdayWishYear" < ${year})
       AND (
         (EXTRACT(MONTH FROM "dateOfBirth") = ${month} AND EXTRACT(DAY FROM "dateOfBirth") = ${day})
@@ -47,5 +49,7 @@ export async function GET(request: Request) {
       console.error("[cron/birthdays] failed for", user.id, err);
     }
   }
-  return NextResponse.json({ checked: users.length, sent });
+  // The same daily run also reminds accounts 7 days before deletion and removes the ones whose 30 days are up (Hobby allows few cron jobs).
+  const deletion = await runDeletionJob();
+  return NextResponse.json({ checked: users.length, sent, ...deletion });
 }

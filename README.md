@@ -1,49 +1,63 @@
 <div align="center">
 
-<img src="docs/icon.png" alt="Spent. app icon" width="96">
+<img src="docs/icon.png" alt="Spent. app icon" width="112">
 
 # Spent.
 
-**Money, made clear. A calm personal finance app for Android.**
+**Your money, written down by you. A calm, private, fully manual money tracker for Android.**
 
-[![Download](https://img.shields.io/badge/Download-spent.apk-1B6B33?style=for-the-badge&logo=android&logoColor=white)](https://github.com/gou8m/spent/releases/latest/download/spent.apk)
-[![Release](https://img.shields.io/github/v/release/gou8m/spent?style=for-the-badge&color=0F3D22)](https://github.com/gou8m/spent/releases/latest)
+[![Download](https://img.shields.io/badge/Download-spent.apk-2654F0?style=for-the-badge&logo=android&logoColor=white)](https://github.com/gou8m/spent/releases/latest/download/spent.apk)
+[![Release](https://img.shields.io/github/v/release/gou8m/spent?style=for-the-badge&color=101320)](https://github.com/gou8m/spent/releases/latest)
+[![Android 12+](https://img.shields.io/badge/Android-12%2B-101320?style=for-the-badge&logo=android&logoColor=white)](#download)
+
+[**spentonline.in**](https://spentonline.in)
 
 </div>
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="180" alt="Home">
-  <img src="docs/screenshots/accounts.png" width="180" alt="Accounts">
-  <img src="docs/screenshots/budgets.png" width="180" alt="Budgets">
-  <img src="docs/screenshots/reports.png" width="180" alt="Reports">
-  <img src="docs/screenshots/loans.png" width="180" alt="Loans">
+  <img src="docs/screenshots/home.png" width="190" alt="Home">
+  <img src="docs/screenshots/budgets.png" width="190" alt="Budgets">
+  <img src="docs/screenshots/goals.png" width="190" alt="Goals">
+  <img src="docs/screenshots/calendar.png" width="190" alt="Calendar">
 </p>
+<p align="center">
+  <img src="docs/screenshots/loans.png" width="190" alt="Loans">
+  <img src="docs/screenshots/reports.png" width="190" alt="Reports">
+  <img src="docs/screenshots/home-dark.png" width="190" alt="Home, dark">
+</p>
+
+## Why Spent.
+
+Nothing to connect and nothing to allow. You write your own entries, and Spent shows where the money goes. It never asks for your bank login, SMS, contacts or location.
 
 ## What it does
 
-- **Accounts, transactions and transfers** in any currency, with credit-limit tracking.
-- **Budgets and goals** with early warnings, per-day left to spend, and money set aside for goals.
-- **Loans** in both directions, with daily interest, part payments and repay-by reminders.
-- **Groups** for shared expenses, with a running tally and settle-up.
-- **Recurring bills**, reminders, reports, PDF statements, and backup and restore.
-- **Private**: no ads, no trackers, no bank linking. Delete your account from Profile.
-- Works **offline** and syncs when you are back online.
+- **Accounts and transactions** in any currency: bank, cash, cards with credit limits, transfers, and the last four digits to tell similar accounts apart.
+- **Smart entry:** the category is picked from the name you type, and you can always change it. A safe-to-spend figure on Home shows what is really free.
+- **Budgets and goals** with early warnings, a per-day figure, and money set aside for goals.
+- **Bills and recurring items** with reminders, and **loans** in both directions with interest, part payments and repay-by dates.
+- **People and groups** for shared expenses, with a running tally and settle-up.
+- **Reports, a spending calendar and PDF statements**, plus CSV import.
+- **Backup that stays yours:** download a file, pick a folder on the phone, or let Spent copy to a folder in **your own Google Drive** daily, weekly or monthly. Restore from the same place.
+- **Private by design:** no ads, no trackers, alerts never show amounts or names, lock with fingerprint or face. Delete your account any time: it is held for 30 days in case you change your mind, or removed at once if you choose.
+- Works **offline** and syncs when you are back online. Light and dark.
 
 ## Download
 
-**[spent.apk](https://github.com/gou8m/spent/releases/latest/download/spent.apk)** (signed, Android 12 or newer). Open it and allow installs from your browser once when Android asks. The app checks for updates once a day and installs over itself.
+**[spent.apk](https://github.com/gou8m/spent/releases/latest/download/spent.apk)** (signed, Android 12 or newer). Open it and allow installs from your browser once when Android asks. The app checks for updates once a day and installs over itself. Google Play is coming.
 
-## Repository
+## How it is built
 
 ```text
 android-app/   The Android app (Kotlin, Jetpack Compose). Build and release guide: android-app/README.md
-src/           The server: Next.js API (/api/v1), sign-in, emails, and the pages the email links open
+src/           The server: Next.js API (/api/v1), sign-in, emails, and the pages email links open
 prisma/        Database schema and migrations (PostgreSQL)
-public/        Static files, including .well-known/assetlinks.json for the app's links
-docs/          README screenshots
+public/        The one-page website (site.html), static files and the app-links file
+docs/          Screenshots, the design source scripts, and an archive of finished plans
+tests/         Server tests (vitest); the app has its own unit and screenshot tests
 ```
 
-The app and the server share one database through the token API under `/api/v1`. Roadmap and history: [TODO.md](TODO.md).
+The app and the server share one database through the token API under `/api/v1`. The website is a single page about the app plus the legal pages; the old web app is retired. Open work: [TODO.md](TODO.md). History and finished plans: [docs/archive](docs/archive).
 
 ## Run the server locally
 
@@ -54,6 +68,7 @@ npm install
 cp .env.example .env      # fill in DATABASE_URL, DIRECT_URL, AUTH_SECRET
 npx prisma migrate deploy
 npm run dev               # http://localhost:3000
+npm test                  # server tests
 ```
 
 ## Contributing and security

@@ -1,5 +1,7 @@
 package app.spent
 
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onAllNodesWithText
 import android.app.Application
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -64,7 +66,7 @@ class ScreenshotsTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private fun container() = AppContainer(ApplicationProvider.getApplicationContext<Application>(), FakeApi()).also { it.prefs.notificationsAsked = true }
+    private fun container() = AppContainer(ApplicationProvider.getApplicationContext<Application>(), FakeApi()).also { it.prefs.notificationsAsked = true; it.prefs.folderAsked = true; it.prefs.folderReminderMonth = java.time.YearMonth.now().toString() }
 
     private fun settle(frames: Int = 40) {
         rule.mainClock.autoAdvance = false
@@ -112,7 +114,8 @@ class ScreenshotsTest {
         draw(false) { MainShell(c) }
         settle()
         for (tab in listOf("Transactions", "Accounts", "Settings")) {
-            rule.onNodeWithText(tab).performClick()
+            // The next page is already built, so its title matches too; the bottom bar's label is drawn last.
+            rule.onAllNodesWithText(tab).onLast().performClick()
             shot("tab-" + tab.lowercase())
         }
     }
@@ -133,6 +136,7 @@ class ScreenshotsTest {
     private fun <T> list(name: String, ser: kotlinx.serialization.KSerializer<T>): List<T> = sampleOf(name, kotlinx.serialization.builtins.ListSerializer(ser))
 
     @Test fun sTxDetail() = stack("s-tx-detail") { app.spent.ui.screens.TransactionDetailSheet(it, "x", {}, {}, {}, {}) }
+    @Suppress("ViewModelConstructorInComposable") // a test, drawing one screen with a real view model
     @Test fun sFilters() = stack("s-filters") { c -> app.spent.ui.screens.FilterSheet(c, app.spent.ui.screens.TransactionsViewModel(c), app.spent.ui.screens.TxFilters(), {}, {}) }
     @Test fun sAccountDetail() = stack("s-account-detail") { app.spent.ui.screens.AccountDetailSheet(it, list("accounts", app.spent.data.Account.serializer()).first { a -> a.name == "Savings Account" }, {}, {}, {}, {}) }
     @Test fun sAccountAdd() = stack("s-account-add") { app.spent.ui.screens.AccountFormSheet(it, null, {}, {}) }
@@ -146,7 +150,7 @@ class ScreenshotsTest {
     @Test fun sLoanAdd() = stack("s-loan-add") { app.spent.ui.screens.AddLoanSheet(it, "LENT", "INR", {}, {}) }
     @Test fun sStatement() = stack("s-statement") { app.spent.ui.screens.StatementSheet(it, {}) }
     @Test fun sPassword() = stack("s-password") { app.spent.ui.screens.PasswordSheet(it, {}) }
-    @Test fun sMenu() = stack("s-menu") { app.spent.ui.screens.MenuSheet({}, {}) }
+    @Test fun sMenu() = stack("s-menu") { app.spent.ui.MenuDrawer(true, "Alex", "avatar-1", "home", {}, {}, {}, {}) }
 
     @Test fun sChat() = stack("s-chat") { app.spent.ui.screens.PartyChatScreen(it, "ramesh", onBack = {}, onOpenTransaction = {}, onOpenLoans = {}, onAddForParty = { _, _ -> }, refreshKey = 0) }
     @Test fun sCategoryDetail() = stack("s-category-detail") { val cats = sampleOf("categories", app.spent.data.CategoriesResponse.serializer()).categories; app.spent.ui.screens.CategoryDetailSheet(it, cats.first { c -> c.name == "Groceries" }, cats, "INR", {}, {}, {}, {}, null) }

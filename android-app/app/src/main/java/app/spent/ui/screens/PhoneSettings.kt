@@ -1,5 +1,6 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.card
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -60,7 +61,7 @@ fun PhoneSettingsCard(container: AppContainer) {
     }
 
     Text("ON THIS PHONE", color = c.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, modifier = Modifier.padding(top = 24.dp, bottom = 10.dp))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2)) {
+    Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp))) {
         ToggleRow(
             "App lock",
             "Ask for fingerprint, face or screen lock",
@@ -85,6 +86,7 @@ fun PhoneSettingsCard(container: AppContainer) {
             { on ->
                 message = null
                 container.prefs.setPhoneAlerts(on)
+                if (!on) app.spent.platform.Push.sync(context)
                 if (on) {
                     if (Alerts.permissionGranted(context)) Alerts.schedule(context) else askPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
                 }

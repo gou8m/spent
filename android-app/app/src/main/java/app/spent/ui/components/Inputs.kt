@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.sp
 import app.spent.data.currencySymbol
 import app.spent.data.decimalsFor
 import app.spent.data.fmtLong
-import app.spent.ui.theme.PlusJakarta
+import app.spent.ui.theme.Inter
 import app.spent.ui.theme.Spent
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -115,8 +115,8 @@ fun AmountField(
             Modifier
                 .fillMaxWidth()
                 .height(52.dp)
-                .background(if (focused) c.surface else c.surface2, RoundedCornerShape(18.dp))
-                .border(2.dp, if (error != null) c.expense else if (focused) c.accent else Color.Transparent, RoundedCornerShape(18.dp))
+                .card(RoundedCornerShape(18.dp), if (focused) c.surface else c.surface2)
+                .border(2.dp, if (error != null) c.expense else if (focused) c.accent else c.border, RoundedCornerShape(18.dp))
                 .padding(horizontal = 18.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -126,7 +126,7 @@ fun AmountField(
                 onValueChange = { onChange(sanitizeAmount(it.text, currency)) },
                 singleLine = true,
                 interactionSource = interaction,
-                textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta, fontWeight = FontWeight.SemiBold),
+                textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = Inter, fontWeight = FontWeight.SemiBold),
                 cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(),
@@ -140,13 +140,13 @@ fun AmountField(
 /** A date shown as a pill; tapping it opens the calendar picker. Days are plain calendar days (no time of day). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateField(label: String?, value: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier) {
+fun DateField(label: String?, value: LocalDate, onChange: (LocalDate) -> Unit, modifier: Modifier = Modifier, labelInfo: String? = null) {
     val c = Spent.colors
     var open by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) SectionLabel(label)
+        if (label != null) FieldLabel(label, labelInfo)
         Row(
-            Modifier.fillMaxWidth().height(52.dp).background(c.surface2, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().height(52.dp).card(RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -183,7 +183,7 @@ fun ToggleRow(title: String, caption: String?, checked: Boolean, onChange: (Bool
     val c = Spent.colors
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         if (icon != null) {
-            Box(Modifier.size(40.dp).background(c.surface, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = c.accent) }
+            Box(Modifier.size(40.dp).background(c.surface3, RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 20.dp, tint = c.accent) }
         }
         Column(Modifier.weight(1f)) {
             Text(title, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -228,7 +228,7 @@ fun HeroAmountField(raw: String, onChange: (String) -> Unit, currency: String, f
         shown.length > 9 -> 36.sp
         else -> 84.sp
     }
-    val style = TextStyle(color = c.heroText, fontSize = size, fontFamily = PlusJakarta, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, lineHeight = lineH, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
+    val style = TextStyle(color = c.heroText, fontSize = size, fontFamily = Inter, fontWeight = FontWeight.ExtraBold, letterSpacing = (-2).sp, lineHeight = lineH, textAlign = androidx.compose.ui.text.style.TextAlign.Start)
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(horizontal = 24.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -256,16 +256,16 @@ fun HeroAmountField(raw: String, onChange: (String) -> Unit, currency: String, f
 
 /** A closed field that opens a short list: "Select" until something is chosen. */
 @Composable
-fun <T> SelectField(label: String?, valueLabel: String?, options: List<Pair<T, String>>, onPick: (T) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Select", error: Boolean = false) {
+fun <T> SelectField(label: String?, valueLabel: String?, options: List<Pair<T, String>>, onPick: (T) -> Unit, modifier: Modifier = Modifier, placeholder: String = "Select", error: Boolean = false, labelInfo: String? = null) {
     val c = Spent.colors
     var open by remember { mutableStateOf(false) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     var fieldWidth by remember { mutableStateOf(0.dp) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (label != null) SectionLabel(label)
+        if (label != null) FieldLabel(label, labelInfo)
         Box(Modifier.onSizeChanged { fieldWidth = with(density) { it.width.toDp() } }) {
             Row(
-                Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).border(2.dp, if (error) c.expense else Color.Transparent, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
+                Modifier.fillMaxWidth().height(52.dp).card(RoundedCornerShape(18.dp)).border(2.dp, if (error) c.expense else c.border, RoundedCornerShape(18.dp)).pressable({ open = true }, scaleTo = 0.985f).padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // The website's field text is 15px regular; only the "Select" prompt is lighter.

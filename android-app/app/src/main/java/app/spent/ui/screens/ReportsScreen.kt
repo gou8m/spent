@@ -1,5 +1,9 @@
 package app.spent.ui.screens
 
+import app.spent.ui.theme.swatchFor
+import app.spent.ui.components.card
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -65,9 +69,8 @@ private val PHRASES = mapOf("thisWeek" to "this week", "thisMonth" to "this mont
 
 @Composable
 private fun chartColors(): List<Color> {
-    val dark = Spent.colors.isDark
-    return if (dark) listOf(Color(0xFF6FDC8C), Color(0xFF5CC77A), Color(0xFF7FB8EA), Color(0xFFCFE8FF), Color(0xFF5A6E60))
-    else listOf(Color(0xFF1B6B33), Color(0xFF5CC77A), Color(0xFF1B4F7A), Color(0xFF7FB8EA), Color(0xFFB9C8BC))
+    val c = Spent.colors
+    return listOf(c.accent, swatchFor("pink", c.isDark).fg, swatchFor("teal", c.isDark).fg, swatchFor("amber", c.isDark).fg, c.surface3)
 }
 
 @Composable
@@ -96,7 +99,12 @@ fun ReportsScreen(container: AppContainer, onBack: () -> Unit, onSeeAll: (LocalD
                 }
             }
         }
-        if (data == null) {
+        if (state.stale) {
+            item(key = "stale") { StaleBanner(state.offline, state.refreshing, { value.refresh() }, Modifier.padding(horizontal = 20.dp)) }
+        }
+        if (state.failed) {
+            item(key = "failed") { LoadFailed(state.error, { value.refresh() }) }
+        } else if (data == null) {
             item { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(130.dp), RoundedCornerShape(26.dp)) }
             items(3, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(80.dp)) }
         } else {
@@ -180,7 +188,7 @@ private fun Story(income: Long, expense: Long, currency: String, phrase: String)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for ((label, v) in listOf("Income" to income, "Spent" to expense)) {
-                Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(c.surface2).padding(horizontal = 12.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.weight(1f).card(RoundedCornerShape(20.dp)).padding(horizontal = 12.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(label, color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold)
                     Text(whole(v), color = c.textPrimary, fontSize = 20.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, modifier = Modifier.padding(top = 2.dp))
                 }
@@ -203,7 +211,7 @@ private fun TopCategories(rows: List<BreakdownRow>, currency: String, colors: Li
     val c = Spent.colors
     val top = rows.take(4)
     val max = maxOf(1L, top.maxOf { it.amount })
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.surface2).padding(18.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(24.dp)).padding(18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Top categories", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text("See all", color = c.accentHover, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.pressable(onSeeAll, scaleTo = 0.95f))
@@ -234,7 +242,7 @@ private fun WhereItWent(expense: List<BreakdownRow>, income: List<BreakdownRow>,
     val rest = rows.drop(4)
     val slices = if (rest.isEmpty()) top else top + BreakdownRow(null, "Other", "circle", "slate", rest.sumOf { it.amount }, rest.sumOf { it.percent })
     val total = rows.sumOf { it.amount }
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.surface2).padding(18.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(26.dp)).padding(18.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Where it went", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Box(Modifier.width(176.dp)) { Segmented(listOf("EXPENSE" to "Expense", "INCOME" to "Income"), tab, { tab = it }) }
@@ -281,7 +289,7 @@ private fun MonthlySpending(data: List<Pair<String, Long>>, onPick: (String) -> 
     val colors = chartColors()
     val max = maxOf(1L, data.maxOf { it.second })
     val current = data.lastOrNull()?.first
-    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(c.surface2).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 14.dp)) {
+    Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().card(RoundedCornerShape(26.dp)).padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 14.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
             Text("Monthly spending", color = c.textPrimary, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text("Last 6 months", color = c.textSecondary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)

@@ -1,5 +1,10 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.HeroStats
+import app.spent.ui.components.card
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.spent.ui.components.StaleBanner
+import app.spent.ui.components.LoadFailed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +85,7 @@ import app.spent.ui.components.SpentSheet
 import app.spent.ui.components.SquareIconButton
 import app.spent.ui.components.SurfaceCard
 import app.spent.ui.components.pressable
-import app.spent.ui.theme.PlusJakarta
+import app.spent.ui.theme.Inter
 import app.spent.ui.theme.Spent
 import app.spent.ui.theme.fadeUpOnAppear
 import app.spent.ui.theme.swatchFor
@@ -125,19 +130,6 @@ internal fun PartySectionLabel(text: String) {
     )
 }
 
-/** The small white tile on the green card: a label over a figure. */
-@Composable
-internal fun HeroStat(label: String, value: String, modifier: Modifier = Modifier) {
-    val c = Spent.colors
-    Column(
-        modifier.clip(RoundedCornerShape(28.dp)).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(label, color = c.heroTextSecondary, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-        Text(value, color = c.heroText, fontSize = 15.sp, lineHeight = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
-    }
-}
-
 /** A full-width pill button (the website's size lg, rounded-full). */
 @Composable
 internal fun PartyPillButton(text: String, icon: String?, primary: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, circle: Boolean = true) {
@@ -145,8 +137,7 @@ internal fun PartyPillButton(text: String, icon: String?, primary: Boolean, onCl
     Row(
         modifier
             .height(52.dp)
-            .clip(if (circle) CircleShape else RoundedCornerShape(18.dp))
-            .background(if (primary) (if (enabled) c.accent else c.accent.copy(alpha = 0.4f)) else c.surface2)
+            .card(if (circle) CircleShape else RoundedCornerShape(18.dp), if (primary) (if (enabled) c.accent else c.accent.copy(alpha = 0.4f)) else c.surface2)
             .pressable(onClick, enabled = enabled)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -169,7 +160,7 @@ internal fun PartyPillButton(text: String, icon: String?, primary: Boolean, onCl
 private fun PartySearch(value: String, onChange: (String) -> Unit, placeholder: String) {
     val c = Spent.colors
     Row(
-        Modifier.fillMaxWidth().height(48.dp).background(c.surface2, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp),
+        Modifier.fillMaxWidth().height(48.dp).card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -180,7 +171,7 @@ private fun PartySearch(value: String, onChange: (String) -> Unit, placeholder: 
                 value = value,
                 onValueChange = onChange,
                 singleLine = true,
-                textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = PlusJakarta),
+                textStyle = TextStyle(color = c.textPrimary, fontSize = 15.sp, fontFamily = Inter),
                 cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 modifier = Modifier.fillMaxWidth(),
@@ -262,6 +253,8 @@ fun PeopleListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
     val currency = container.userCurrency()
     var data by remember { mutableStateOf<PartiesResponse?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var offline by remember { mutableStateOf(false) }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
     var version by remember { mutableIntStateOf(0) }
     var query by remember { mutableStateOf("") }
     var merging by remember { mutableStateOf<MergeSuggestion?>(null) }
@@ -269,10 +262,10 @@ fun PeopleListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
     val store = remember { context.getSharedPreferences("spent_party", android.content.Context.MODE_PRIVATE) }
     var dismissed by remember { mutableStateOf(store.getStringSet(DISMISSED_KEY, emptySet()).orEmpty().toSet()) }
 
-    LaunchedEffect(version) {
+    LaunchedEffect(version, tick) {
         loadCatching { container.api.queryParties() }
             .onSuccess { data = it; error = null }
-            .onFailure { if (data == null) error = it.friendlyMessage() }
+            .onFailure { error = it.friendlyMessage(); offline = (it as? app.spent.core.ApiException)?.isNetwork == true }
     }
 
     val parties = data?.parties ?: emptyList()
@@ -302,8 +295,9 @@ fun PeopleListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
         if (data == null && error == null) {
             items(5, key = { "sk$it" }) { Skeleton(Modifier.padding(horizontal = 20.dp).fillMaxWidth().height(80.dp)) }
         } else if (data == null) {
-            item(key = "err") { EmptyState("circle-alert", "Couldn't load", error.orEmpty()) }
+            item(key = "err") { LoadFailed(error, { error = null; version++ }) }
         } else {
+            if (error != null) item(key = "stale") { StaleBanner(offline, false, { version++ }, Modifier.padding(horizontal = 20.dp)) }
             if (hasLoans && q.isEmpty()) {
                 item(key = "hero") {
                     Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(horizontal = 24.dp, vertical = 20.dp)) {
@@ -313,10 +307,7 @@ fun PeopleListScreen(container: AppContainer, onBack: () -> Unit, onView: (Strin
                             "${if (net >= 0) "+" else "-"}${formatMoney(kotlin.math.abs(net), currency)}",
                             color = c.heroText, fontSize = 32.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp, modifier = Modifier.padding(top = 4.dp),
                         )
-                        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            HeroStat("Owed to you", formatMoney(owedToYou, currency, 0), Modifier.weight(1f))
-                            HeroStat("You owe", formatMoney(youOwe, currency, 0), Modifier.weight(1f))
-                        }
+                        HeroStats("Owed to you" to formatMoney(owedToYou, currency, 0), "You owe" to formatMoney(youOwe, currency, 0), modifier = Modifier.padding(top = 12.dp))
                         Text("Gifts are never counted as owed.", color = c.heroTextSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 12.dp))
                     }
                 }
@@ -413,7 +404,7 @@ private fun MergeSheet(
             listOf(s.aKey to s.aName, s.bKey to s.bName).forEach { (key, name) ->
                 val on = keep == key
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(if (on) c.accentSubtle else c.surface2)
+                    Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp), if (on) c.accentSubtle else c.surface2)
                         .border(2.dp, if (on) c.accent else Color.Transparent, RoundedCornerShape(18.dp))
                         .pressable({ keep = key }, scaleTo = 0.985f).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -565,7 +556,7 @@ private fun MenuItem(icon: String, label: String, busy: Boolean, onClick: () -> 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (danger) c.expenseSubtle else c.surface2), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(if (danger) c.expenseSubtle else c.surface3), contentAlignment = Alignment.Center) {
                 LucideIcon(icon, size = 20.dp, tint = if (danger) c.expense else c.textPrimary)
             }
             Text(label, color = if (danger) c.expense else c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
@@ -611,13 +602,15 @@ fun PartyChatScreen(
     var confirmSquare by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var openLoan by remember { mutableStateOf<LoanSummary?>(null) }
+    var offline by remember { mutableStateOf(false) }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { runCatching { container.repo.loans.start() } }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(version, refreshKey) {
+    LaunchedEffect(version, refreshKey, tick) {
         loadCatching { container.api.queryPartyThread(normalizeName(partyKey)) }
             .onSuccess { thread = it; missing = it == null; error = null }
-            .onFailure { if (thread == null) error = it.friendlyMessage() }
+            .onFailure { error = it.friendlyMessage(); offline = (it as? app.spent.core.ApiException)?.isNetwork == true }
         loadCatching { container.api.queryParties() }.onSuccess { r -> others = r.parties }
     }
 
@@ -652,7 +645,7 @@ fun PartyChatScreen(
             Column(Modifier.statusBarsPadding().padding(top = 20.dp)) {
                 BackHeader(if (missing) "Chat not found" else "", onBack)
                 if (missing) EmptyState("message-circle", "Chat not found", "There is nothing under this name.")
-                else if (error != null) EmptyState("circle-alert", "Couldn't load", error.orEmpty())
+                else if (error != null) LoadFailed(error, { error = null; version++ })
                 else Column(Modifier.padding(horizontal = 20.dp).padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Skeleton(Modifier.fillMaxWidth().height(100.dp))
                     Skeleton(Modifier.fillMaxWidth().height(60.dp))
@@ -691,6 +684,7 @@ fun PartyChatScreen(
                     )
                 }
             }
+            if (error != null) item(key = "stale") { StaleBanner(offline, false, { version++ }, Modifier.padding(horizontal = 20.dp).padding(bottom = 10.dp)) }
             if (hasOpen && (s.owedToYou > 0 || s.youOwe > 0)) {
                 item(key = "summary") {
                     Column(Modifier.padding(horizontal = 20.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(c.heroBrush).padding(horizontal = 20.dp, vertical = 16.dp)) {
@@ -732,7 +726,7 @@ fun PartyChatScreen(
                             .border(1.dp, c.accentBorder, RoundedCornerShape(22.dp)).padding(16.dp),
                     ) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
-                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("landmark", size = 20.dp, tint = c.accentHover) }
+                            Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("landmark", size = 20.dp, tint = c.accentHover) }
                             Column(Modifier.weight(1f)) {
                                 Text("What is ${t.name}?", color = c.textPrimary, fontSize = 15.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold)
                                 Text("It decides where this chat is listed. You can change it later from the menu.", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(top = 2.dp))
@@ -741,7 +735,7 @@ fun PartyChatScreen(
                         Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             KIND_CHOICES.forEach { k ->
                                 Row(
-                                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(c.surface).pressable(
+                                    Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(CircleShape).background(c.surface3).pressable(
                                         { run({ container.repo.act("setPartyPrefsAction", t.key, mapOf("kind" to k.kind)) }, "Listed under ${k.section}") },
                                         scaleTo = 0.98f,
                                     ).padding(horizontal = 16.dp, vertical = 8.dp),

@@ -3,7 +3,7 @@ import bcrypt from "bcryptjs";
 import { randomUUID } from "crypto";
 import { prisma } from "@/lib/db";
 import { seedNewUserDefaults } from "@/lib/onboard-user";
-import { ACCESS_TOKEN_SECONDS, createSession, signAccessToken } from "@/lib/api/tokens";
+import { ACCESS_TOKEN_SECONDS, createSession, signAccessToken, signDeletionToken } from "@/lib/api/tokens";
 import { json, readJson } from "@/lib/api/route";
 import { publicUser } from "@/lib/api/user";
 import { TOO_MANY_ATTEMPTS, ipFromHeaders, withinRateLimit } from "@/lib/rate-limit";
@@ -62,6 +62,10 @@ export async function POST(req: NextRequest) {
     await seedNewUserDefaults(user.id, user.currency);
   } else if (!user.emailVerified) {
     user = await prisma.user.update({ where: { id: user.id }, data: { emailVerified: new Date() } });
+  }
+
+  if (user.deletionDueAt) {
+    return json({ error: "This account is scheduled for deletion.", code: "deletion-pending", dueAt: user.deletionDueAt, holdToken: await signDeletionToken(user.id) }, 403);
   }
 
   const [accessToken, refreshToken] = await Promise.all([signAccessToken(user.id), createSession(user.id, body.deviceName)]);

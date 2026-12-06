@@ -1,5 +1,7 @@
 package app.spent.ui.screens
 
+import androidx.compose.animation.animateContentSize
+import app.spent.ui.components.card
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,6 +34,18 @@ fun bootstrapData(container: AppContainer): Bootstrap? {
     return state.data
 }
 
+/**
+ * For screens and forms that need the app-wide lists: if they could not be loaded at all, say so and offer to try
+ * again (otherwise an empty account list or a blank name looks like real data).
+ */
+@Composable
+fun BootstrapNotice(container: AppContainer, modifier: Modifier = Modifier, what: String = "your accounts and categories") {
+    val state by container.repo.bootstrap.state.collectAsStateWithLifecycle()
+    if (state.failed) {
+        app.spent.ui.components.RetryNote("Couldn't load $what. " + (if (state.offline) "Check your connection." else state.error.orEmpty()), { container.repo.bootstrap.refresh() }, modifier)
+    }
+}
+
 /** The header of a screen that sits on top of the tabs: back button, title, optional action. */
 @Composable
 fun StackHeader(title: String, onBack: () -> Unit, action: @Composable (() -> Unit)? = null) {
@@ -50,7 +64,7 @@ fun DetailSheet(
         androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.fillMaxWidth()) {
             Box(androidx.compose.ui.Modifier.padding(horizontal = 24.dp)) { app.spent.ui.components.SheetTitleRow(title, onClose) }
             androidx.compose.foundation.layout.Column(
-                androidx.compose.ui.Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 16.dp),
+                androidx.compose.ui.Modifier.weight(1f, fill = false).animateContentSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 20.dp, bottom = 16.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(20.dp),
             ) { content() }
             if (footer != null) androidx.compose.foundation.layout.Column(androidx.compose.ui.Modifier.padding(horizontal = 24.dp).padding(top = 12.dp, bottom = 14.dp)) { footer() }
@@ -63,7 +77,7 @@ fun DetailSheet(
 fun ToggleCard(title: String, caption: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     val c = app.spent.ui.theme.Spent.colors
     androidx.compose.foundation.layout.Row(
-        androidx.compose.ui.Modifier.fillMaxWidth().background(c.surface2, androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
+        androidx.compose.ui.Modifier.fillMaxWidth().card(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
     ) {
@@ -128,7 +142,7 @@ fun IconColorRow(
         }
         if (open) {
             androidx.compose.foundation.layout.Column(
-                Modifier.fillMaxWidth().background(c.surface2, androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).padding(14.dp),
+                Modifier.fillMaxWidth().card(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)).padding(14.dp),
                 verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
             ) {
                 app.spent.ui.components.SectionLabel("Color")

@@ -1,5 +1,11 @@
 package app.spent.ui.screens
 
+import app.spent.data.CREATABLE_ACCOUNT_TYPES
+import app.spent.ui.components.readyToOpen
+import app.spent.ui.components.closeSheet
+import app.spent.ui.components.card
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.spent.ui.components.RetryNote
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -54,7 +60,7 @@ import app.spent.ui.components.SectionLabel
 import app.spent.ui.components.SelectChip
 import app.spent.ui.components.SelectField
 import app.spent.ui.components.Skeleton
-import app.spent.ui.components.TransactionRow
+import app.spent.ui.components.TransactionCard
 import app.spent.ui.components.pressable
 import app.spent.ui.theme.Spent
 import kotlinx.coroutines.launch
@@ -74,6 +80,8 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
     var balance by remember { mutableStateOf(if (editing != null) (if (editing.startingBalance < 0 && editing.type != "CREDIT_CARD") "-" else "") + plainAmount(editing.startingBalance, editing.currency) else "") }
     var limit by remember { mutableStateOf(editing?.creditLimit?.takeIf { it != 0L }?.let { plainAmount(it, editing.currency) } ?: "") }
     var used by remember { mutableStateOf(if (editing != null && editing.type == "CREDIT_CARD" && editing.startingBalance < 0) plainAmount(editing.startingBalance, editing.currency) else "") }
+    var last4 by remember { mutableStateOf(editing?.last4.orEmpty()) }
+    var last4Error by remember { mutableStateOf<String?>(null) }
     var daily by remember { mutableStateOf(editing?.allowExpense ?: true) }
     var emergency by remember { mutableStateOf(editing?.isEmergencyFund ?: false) }
     var icon by remember { mutableStateOf(editing?.icon ?: "wallet") }
@@ -88,8 +96,14 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
         error = null
         nameError = null
         amountError = null
+        last4Error = null
         if (name.isBlank()) {
             nameError = "Name is required"
+            return
+        }
+        val digits = if (type == "BANK" || type == "CREDIT_CARD") last4.trim() else ""
+        if (digits.isNotEmpty() && !Regex("\\d{4}").matches(digits)) {
+            last4Error = "Enter 4 digits, or leave it empty"
             return
         }
         val card = type == "CREDIT_CARD"
@@ -104,6 +118,7 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
             put("type", type)
             if (type == "BANK") put("bankSubtype", subtype)
             put("currency", currency)
+            put("last4", digits)
             put("startingBalance", start)
             if (lim != null) put("creditLimit", lim)
             if (type == "SAVINGS") {
@@ -121,7 +136,7 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
                 error = problem
             } else {
                 toast(context, if (editing != null) "Account updated" else "Account added")
-                onSaved()
+                closeSheet(onSaved)
             }
         }
     }
@@ -135,27 +150,41 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
         error = error,
     ) {
         IconColorRow(icon, color, ACCOUNT_TYPE_ICONS[type].orEmpty().ifEmpty { listOf(icon) }, { i, col -> icon = i; color = col }) {
-            PillField("Account name", name, { name = it }, Modifier.weight(1f), placeholder = "e.g. Chase Checking", error = nameError)
+            PillField("Account name", name, { name = it }, Modifier.weight(1f), placeholder = "e.g. HDFC Savings", error = nameError)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SectionLabel("Type")
-            ChipFlow {
-                ACCOUNT_TYPES.forEach { t ->
-                    SelectChip(t.label.replace(" account", ""), type == t.value, {
-                        type = t.value
-                        // The icon choices change with the type; keep the pick only while it is still on offer.
-                        if (icon !in ACCOUNT_TYPE_ICONS[t.value].orEmpty()) icon = t.icon
-                    }, leadingIcon = t.icon)
-                }
-            }
-        }
+        // An account that already has the old UPI type keeps it, so it stays editable.
+        val kinds = CREATABLE_ACCOUNT_TYPES + ACCOUNT_TYPES.filter { it.value == "UPI" && editing?.type == "UPI" }
+        SelectField(
+            "Type",
+            kinds.firstOrNull { it.value == type }?.label?.replace(" account", ""),
+            kinds.map { it.value to it.label.replace(" account", "") },
+            { picked ->
+                type = picked
+                // The icon choices change with the type; keep the pick only while it is still on offer.
+                val t = kinds.first { it.value == picked }
+                if (icon !in ACCOUNT_TYPE_ICONS[picked].orEmpty()) icon = t.icon
+            },
+        )
         if (type == "BANK") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionLabel("Bank account kind")
                 Segmented(BANK_SUBTYPES.map { it.value to it.label }, subtype, { subtype = it })
             }
         }
-        SelectField("Currency", currency, CURRENCY_CODES.map { it to it }, { currency = it })
+        // Currency, and for a bank account or a card the last four digits, side by side in equal halves.
+        if (type == "BANK" || type == "CREDIT_CARD") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) { SelectField("Currency", currency, CURRENCY_CODES.map { it to it }, { currency = it }) }
+                Column(Modifier.weight(1f)) {
+                    PillField(
+                        if (type == "BANK") "Last 4 of account no." else "Last 4 of card no.", last4, { last4 = it.filter(Char::isDigit).take(4); last4Error = null },
+                        placeholder = "Optional", keyboardType = androidx.compose.ui.text.input.KeyboardType.Number, error = last4Error,
+                    )
+                }
+            }
+        } else {
+            SelectField("Currency", currency, CURRENCY_CODES.map { it to it }, { currency = it })
+        }
         if (type == "CREDIT_CARD") {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 AmountField(limit, { limit = it }, currency, Modifier.weight(1f), label = "Credit limit", big = false)
@@ -169,7 +198,7 @@ fun AccountFormSheet(container: AppContainer, editing: Account?, onClose: () -> 
             ToggleCard("Use for daily expenses?", "Off keeps it out of the account list when you're logging an expense.", daily) { daily = it }
             ToggleCard("This is my Emergency Fund", "Recurring rules categorized “Emergency Fund” send money here automatically. Only one account can hold this.", emergency) { emergency = it }
         }
-        if (editing != null) SecondaryButton("Discard", onClose, Modifier.fillMaxWidth())
+        if (editing != null) SecondaryButton("Discard", { closeSheet(onClose) }, Modifier.fillMaxWidth())
     }
 }
 
@@ -192,8 +221,10 @@ fun AccountDetailSheet(
     var confirmDelete by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var addType by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(account.id) {
-        activity = runCatching { container.repo.accountActivity(account.id) }.getOrNull()
+    var attempt by remember { mutableStateOf(0) }
+    val tick by container.repo.tick.collectAsStateWithLifecycle()
+    LaunchedEffect(account.id, attempt, tick) {
+        runCatching { container.repo.accountActivity(account.id) }.getOrNull()?.let { activity = it }
         loaded = true
     }
     val balance = account.balance ?: account.startingBalance
@@ -205,6 +236,7 @@ fun AccountDetailSheet(
     val usedPct = if (hasLimit && limit!! > 0) ((used.toDouble() / limit) * 100).coerceIn(0.0, 100.0) else 0.0
     val available = if (hasLimit) limit!! - used else 0L
 
+    if (!readyToOpen(loaded)) return
     DetailSheet("Account details", onClose) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             IconChip(account.icon, account.color, size = 52.dp)
@@ -274,12 +306,12 @@ fun AccountDetailSheet(
                 val a = activity
                 if (a == null && !loaded) {
                     repeat(3) { Skeleton(Modifier.fillMaxWidth().height(76.dp)) }
-                } else if (a == null || a.transactions.isEmpty()) {
+                } else if (a == null) {
+                    RetryNote("Couldn't load the activity.", { loaded = false; attempt++ })
+                } else if (a.transactions.isEmpty()) {
                     Text("No activity yet.", color = c.textSecondary, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp))
                 } else {
-                    a.transactions.forEach { tx ->
-                        TransactionRow(tx, balanceAfter = a.runningBalances["${tx.id}:${account.id}"], onClick = { onOpenTransaction(tx.id) })
-                    }
+                    TransactionCard(a.transactions, balanceAfter = { a.runningBalances["${it.id}:${account.id}"] }) { onOpenTransaction(it.id) }
                 }
             }
         }
@@ -343,7 +375,7 @@ fun AccountDetailSheet(
 private fun QuickAction(icon: String, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val c = Spent.colors
     Column(
-        modifier.height(76.dp).clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable(onClick, scaleTo = 0.97f),
+        modifier.height(76.dp).card(RoundedCornerShape(22.dp)).pressable(onClick, scaleTo = 0.97f),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
     ) {

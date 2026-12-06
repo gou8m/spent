@@ -1,5 +1,11 @@
 package app.spent.ui.screens
 
+import app.spent.ui.components.spoken
+import app.spent.ui.components.closeSheet
+import app.spent.data.currencySymbol
+import androidx.compose.ui.draw.shadow
+import app.spent.data.CURRENCY_NAMES
+import app.spent.ui.components.card
 import androidx.compose.foundation.border
 import android.content.Intent
 import android.net.Uri
@@ -98,6 +104,7 @@ fun SettingsScreen(
     onAbout: () -> Unit,
     onHowToUse: () -> Unit,
     onMenu: () -> Unit,
+    onCategories: () -> Unit = {},
 ) {
     val c = Spent.colors
     val scope = rememberCoroutineScope()
@@ -111,10 +118,11 @@ fun SettingsScreen(
         Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(horizontal = 20.dp).padding(top = 28.dp, bottom = 150.dp),
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("Settings", color = c.accentHover, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, modifier = Modifier.weight(1f))
+            Text("Settings", color = c.textPrimary, fontSize = 36.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp, modifier = Modifier.weight(1f))
             SquareIconButton("menu", "Menu", onMenu)
         }
-        Column(Modifier.padding(top = 16.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2)) {
+        BootstrapNotice(container, Modifier.padding(top = 16.dp), "your profile")
+        Column(Modifier.padding(top = 16.dp).fillMaxWidth().card(RoundedCornerShape(22.dp))) {
             Row(Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 UserAvatar(user?.avatar ?: "avatar-1", user?.name.orEmpty(), 64.dp)
                 Column(Modifier.weight(1f)) {
@@ -138,6 +146,8 @@ fun SettingsScreen(
             RowDivider()
             NavRow("sliders-horizontal", "Preferences", onPreferences)
             RowDivider()
+            NavRow("layout-grid", "Categories", onCategories)
+            RowDivider()
             NavRow("key-round", "Password", { passwordOpen = true })
         }
         SettingsHeading("Data")
@@ -154,6 +164,8 @@ fun SettingsScreen(
             }, chevron = false)
             RowDivider()
             NavRow("circle-help", "How to use", onHowToUse)
+            RowDivider()
+            NavRow("bug", "Report a problem", { runCatching { context.startActivity(app.spent.platform.CrashLog.reportIntent(context)) } })
             RowDivider()
             NavRow("info", "About", onAbout)
         }
@@ -199,7 +211,7 @@ internal fun StatementSheet(container: AppContainer, onClose: () -> Unit) {
             try {
                 val bytes = container.api.download(query)
                 withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } }
-                onClose()
+                closeSheet(onClose)
             } catch (e: ApiException) {
                 error = e.message
             } catch (e: Exception) {
@@ -214,7 +226,6 @@ internal fun StatementSheet(container: AppContainer, onClose: () -> Unit) {
         onSave = { if (problem == null && period != null) save.launch("spent-statement-${period.first}-to-${period.second}.pdf") },
         saveLabel = "Download PDF",
         saveIcon = "download",
-        saveBold = true,
         saving = busy,
         error = error ?: problem,
         height = 560,
@@ -235,7 +246,7 @@ internal fun StatementSheet(container: AppContainer, onClose: () -> Unit) {
             }
         }
         if (period != null && problem == null) {
-            Text("${fmt.format(period.first)} \u2013 ${fmt.format(period.second)}", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().background(c.surface2, RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp))
+            Text("${fmt.format(period.first)} \u2013 ${fmt.format(period.second)}", color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().card(RoundedCornerShape(18.dp)).padding(horizontal = 16.dp, vertical = 12.dp))
         }
     }
 }
@@ -251,7 +262,7 @@ private fun FieldRowCard(
     extra: @Composable () -> Unit,
 ) {
     val c = Spent.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Row(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         GradientTile(52.dp) { tile() }
         Column(Modifier.weight(1f)) {
             Text(label, color = c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -259,7 +270,7 @@ private fun FieldRowCard(
             extra()
         }
         if (onEdit != null) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(c.surface).pressable(onEdit, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("square-pen", size = 16.dp, tint = c.textSecondary) }
+            Box(Modifier.spoken("Edit").size(36.dp).clip(CircleShape).background(c.surface3).pressable(onEdit, scaleTo = 0.9f), contentAlignment = Alignment.Center) { LucideIcon("square-pen", size = 16.dp, tint = c.textSecondary) }
         } else if (lockedNote != null) {
             Text(lockedNote, color = c.textMuted, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.SemiBold)
         }
@@ -291,7 +302,7 @@ private fun EmailDialog(container: AppContainer, onClose: () -> Unit) {
                     error = problem
                 } else {
                     toast(context, "Verification link sent to $email")
-                    onClose()
+                    closeSheet(onClose)
                 }
             }
         },
@@ -321,7 +332,7 @@ private fun PhoneDialog(container: AppContainer, initial: String, currency: Stri
                     error = problem
                 } else {
                     toast(context, if (value.trim().isNotEmpty()) "Phone saved" else "Phone removed")
-                    onClose()
+                    closeSheet(onClose)
                 }
             }
         },
@@ -347,8 +358,9 @@ fun ProfileScreen(container: AppContainer, onBack: () -> Unit, onBackup: () -> U
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 160.dp)) {
         BackHeader("Profile", onBack, Modifier.padding(top = 20.dp))
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) {
+            BootstrapNotice(container, Modifier.padding(bottom = 12.dp), "your profile")
             // The picture, and who it is
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(20.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Box {
                     Box(Modifier.pressable({ pickerOpen = true }, scaleTo = 0.93f)) { UserAvatar(user?.avatar ?: "avatar-1", user?.name.orEmpty(), 64.dp) }
                     Box(
@@ -463,15 +475,16 @@ internal fun DeleteAccountSheet(container: AppContainer, email: String, onClose:
     val scope = rememberCoroutineScope()
     var typed by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var immediate by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val matches = typed.trim().equals(email, ignoreCase = true) && email.isNotEmpty()
     SpentSheet(onDismiss = { if (!busy) onClose() }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(top = 8.dp, bottom = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(72.dp).clip(RoundedCornerShape(24.dp)).background(c.expenseSubtle), contentAlignment = Alignment.Center) { LucideIcon("trash-2", size = 32.dp, tint = c.expense) }
             Text("Delete your account?", color = c.textPrimary, fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 16.dp))
-            Text("This removes your account and everything in it, on this phone and on our servers. It cannot be undone.", color = c.textSecondary, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
+            Text(if (immediate) "This removes your account and everything in it now, on this phone and on our servers. It cannot be undone." else "Your account closes today and is removed after 30 days. Sign in within 30 days to restore it, or remove it sooner.", color = c.textSecondary, fontSize = 14.sp, lineHeight = 21.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 8.dp))
 
-            Column(Modifier.padding(top = 20.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Column(Modifier.padding(top = 20.dp).fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 8.dp)) {
                 listOf("Accounts and balances", "Transactions, budgets and goals", "Loans, people and groups", "Your sign-in on every device").forEachIndexed { i, line ->
                     if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
                     Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -486,12 +499,22 @@ internal fun DeleteAccountSheet(container: AppContainer, email: String, onClose:
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("shield", size = 20.dp, tint = c.accentHover) }
+                Box(Modifier.size(40.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("shield", size = 20.dp, tint = c.accentHover) }
                 Column(Modifier.weight(1f)) {
                     Text("Download a backup first", color = c.accentHover, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     Text("Keep a copy of your data.", color = c.accentHover.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 16.sp)
                 }
                 LucideIcon("chevron-right", size = 18.dp, tint = c.accentHover)
+            }
+
+            Row(Modifier.padding(top = 12.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(false to "In 30 days", true to "Delete now").forEach { (now, label) ->
+                    val on = immediate == now
+                    Box(
+                        Modifier.weight(1f).height(44.dp).clip(RoundedCornerShape(16.dp)).background(if (on) c.accent else c.surface3).pressable({ if (!busy) immediate = now }, scaleTo = 0.97f),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, color = if (on) c.textOnAccent else c.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+                }
             }
 
             Column(Modifier.padding(top = 20.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -500,7 +523,7 @@ internal fun DeleteAccountSheet(container: AppContainer, email: String, onClose:
             }
 
             Row(Modifier.padding(top = 20.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface2).pressable({ if (!busy) onClose() }, scaleTo = 0.97f), contentAlignment = Alignment.Center) {
+                Box(Modifier.weight(1f).height(52.dp).clip(RoundedCornerShape(18.dp)).background(c.surface3).pressable({ if (!busy) closeSheet(onClose) }, scaleTo = 0.97f), contentAlignment = Alignment.Center) {
                     Text("Cancel", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
                 Box(
@@ -508,12 +531,12 @@ internal fun DeleteAccountSheet(container: AppContainer, email: String, onClose:
                         if (matches && !busy) {
                             busy = true
                             scope.launch {
-                                val problem = container.repo.act("deleteMyAccountAction", mapOf("confirmEmail" to typed.trim()))
+                                val problem = container.repo.act("deleteMyAccountAction", mapOf("confirmEmail" to typed.trim(), "now" to immediate))
                                 if (problem != null) {
                                     busy = false
                                     error = problem
                                 } else {
-                                    onClose()
+                                    closeSheet(onClose)
                                     container.signOut()
                                 }
                             }
@@ -522,7 +545,7 @@ internal fun DeleteAccountSheet(container: AppContainer, email: String, onClose:
                     contentAlignment = Alignment.Center,
                 ) {
                     if (busy) androidx.compose.material3.CircularProgressIndicator(Modifier.size(22.dp), color = Color.White, strokeWidth = 2.5.dp)
-                    else Text("Delete my account", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    else Text(if (immediate) "Delete now" else "Delete account", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
@@ -554,7 +577,7 @@ private fun NameDialog(container: AppContainer, initial: String, onClose: () -> 
                     error = problem
                 } else {
                     toast(context, "Name updated")
-                    onClose()
+                    closeSheet(onClose)
                 }
             }
         },
@@ -606,7 +629,7 @@ fun PasswordSheet(container: AppContainer, onClose: () -> Unit) {
                     currentError = problem
                 } else {
                     toast(context, "Password updated")
-                    onClose()
+                    closeSheet(onClose)
                 }
             }
         },
@@ -682,7 +705,7 @@ private fun BirthdayDialog(container: AppContainer, user: User?, onClose: () -> 
                     error = problem
                 } else {
                     toast(context, "Birthday saved")
-                    onClose()
+                    closeSheet(onClose)
                 }
             }
         },
@@ -694,12 +717,6 @@ private fun BirthdayDialog(container: AppContainer, user: User?, onClose: () -> 
         if (error != null) Text(error!!, color = Spent.colors.expense, fontSize = 13.sp)
     }
 }
-
-private val CURRENCY_NAMES = mapOf(
-    "USD" to "US Dollar", "EUR" to "Euro", "GBP" to "British Pound", "INR" to "Indian Rupee", "JPY" to "Japanese Yen", "CAD" to "Canadian Dollar",
-    "AUD" to "Australian Dollar", "CHF" to "Swiss Franc", "CNY" to "Chinese Yuan", "SGD" to "Singapore Dollar", "AED" to "UAE Dirham",
-    "BRL" to "Brazilian Real", "MXN" to "Mexican Peso", "ZAR" to "South African Rand", "KRW" to "South Korean Won",
-)
 
 @Composable
 fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
@@ -736,15 +753,19 @@ fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize().background(c.bg).verticalScroll(rememberScrollState()).statusBarsPadding().padding(bottom = 160.dp)) {
         BackHeader("Preferences", onBack, Modifier.padding(top = 20.dp))
         Column(Modifier.padding(horizontal = 20.dp).padding(top = 20.dp)) {
+            BootstrapNotice(container, Modifier.padding(bottom = 12.dp), "your preferences")
             val density = androidx.compose.ui.platform.LocalDensity.current
             var rowWidth by remember { mutableStateOf(0.dp) }
             Box(Modifier.onSizeChanged { rowWidth = with(density) { it.width.toDp() } }) {
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 70.dp).clip(RoundedCornerShape(22.dp)).background(c.surface2).then(if (remaining > 0) Modifier.pressable({ currencyMenu = true }, scaleTo = 0.99f) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 70.dp).card(RoundedCornerShape(22.dp)).then(if (remaining > 0 && user != null) Modifier.pressable({ currencyMenu = true }, scaleTo = 0.99f) else Modifier).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("coins", size = 22.dp, tint = c.accent) }
+                    Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) {
+                        val symbol = currencySymbol(code)
+                        Text(symbol, color = c.accent, fontSize = if (symbol.length > 2) 14.sp else 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                    }
                     Column(Modifier.weight(1f)) {
                         Text("$currencyName ($code)", color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(if (remaining <= 0) "Locked, no changes left" else "$remaining change${if (remaining == 1) "" else "s"} left", color = c.textSecondary, fontSize = 12.sp, lineHeight = 16.sp)
@@ -761,12 +782,12 @@ fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
             if (error != null) Text(error!!, color = c.expense, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
 
             PrefHeading("Theme")
-            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(8.dp)) {
+            Box(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(8.dp)) {
                 ThemeSwitch(theme) { container.prefs.setTheme(it) }
             }
 
             PrefHeading("Alerts")
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2)) {
+            Column(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp))) {
                 rows.forEachIndexed { i, (meta, icon) ->
                     val (key, title, caption) = meta
                     if (i > 0) RowDivider()
@@ -786,6 +807,8 @@ fun PreferencesScreen(container: AppContainer, onBack: () -> Unit) {
                             }
                         },
                         icon = icon,
+                        // Until the saved choices have loaded, a tap would overwrite them with guesses.
+                        enabled = user != null,
                     )
                 }
             }
@@ -819,22 +842,22 @@ private fun PrefHeading(text: String) {
     Text(text.uppercase(), color = Spent.colors.textSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp, modifier = Modifier.padding(top = 24.dp, bottom = 10.dp))
 }
 
-/** System, Light, Dark: a white track holding a green pill that slides under the chosen one. */
+/** System, Light, Dark: a grey track holding a raised pill that slides under the chosen one. */
 @Composable
 private fun ThemeSwitch(theme: String, onPick: (String) -> Unit) {
     val c = Spent.colors
     val options = listOf(Triple("system", "System", "monitor"), Triple("light", "Light", "sun"), Triple("dark", "Dark", "moon"))
     val index = options.indexOfFirst { it.first == theme }.coerceAtLeast(0)
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.surface).padding(4.dp)) {
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.surface3).padding(4.dp)) {
         val slot = maxWidth / 3
         val x by animateDpAsState(slot * index, spring(dampingRatio = 0.75f, stiffness = 500f), label = "themePill")
-        Box(Modifier.offset(x = x).width(slot).fillMaxHeight().clip(CircleShape).background(c.accent))
+        Box(Modifier.offset(x = x).width(slot).fillMaxHeight().shadow(2.dp, CircleShape).background(c.segmentOn, CircleShape))
         Row(Modifier.fillMaxSize()) {
             options.forEach { (value, label, icon) ->
                 val on = value == theme
                 Row(Modifier.weight(1f).fillMaxHeight().clip(CircleShape).pressable({ onPick(value) }, scaleTo = 0.97f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    LucideIcon(icon, size = 16.dp, tint = if (on) c.textOnAccent else c.textPrimary)
-                    Text(label, color = if (on) c.textOnAccent else c.textPrimary, fontSize = 14.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
+                    LucideIcon(icon, size = 16.dp, tint = if (on) c.accent else c.textSecondary)
+                    Text(label, color = if (on) c.textPrimary else c.textSecondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }
@@ -865,11 +888,11 @@ fun AboutScreen(onBack: () -> Unit, onLegal: (LegalPage) -> Unit = {}) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 links.forEach { (icon, label, page) ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).pressable({ onLegal(page) }, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).pressable({ onLegal(page) }, scaleTo = 0.985f).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 22.dp, tint = c.accent) }
+                        Box(Modifier.size(46.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 22.dp, tint = c.accent) }
                         Text(label, color = c.textPrimary, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                         LucideIcon("chevron-right", size = 20.dp, tint = c.textSecondary)
                     }
@@ -891,7 +914,7 @@ fun AboutScreen(onBack: () -> Unit, onLegal: (LegalPage) -> Unit = {}) {
                 AboutTile("credit-card", "2. Credit card", "Add the card name, its limit and how much of the limit you have already used. Spent works out what is left.")
                 AboutTile("wallet", "3. Cash", "Add the cash you have in hand. Spend it, and add each spend like any other.")
                 Row(Modifier.padding(top = 2.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.warningSubtle).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface), contentAlignment = Alignment.Center) { LucideIcon("triangle-alert", size = 22.dp, tint = c.warning) }
+                    Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.surface3), contentAlignment = Alignment.Center) { LucideIcon("triangle-alert", size = 22.dp, tint = c.warning) }
                     Column {
                         Text("Do not miss a transaction", color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                         Text("Spent only knows what you tell it. One missed payment makes a balance wrong, and that leads to confusion. Add each one when it happens: spending, income, and money moved between your own accounts.", color = c.textSecondary, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
@@ -912,7 +935,7 @@ fun AboutScreen(onBack: () -> Unit, onLegal: (LegalPage) -> Unit = {}) {
                 Text(
                     "Spent is not connected to any bank, card, UPI app or account aggregator. Everything you see is what you entered. If connecting to banks is ever added, it would be optional and would ask you first.",
                     color = c.textSecondary, fontSize = 14.sp, lineHeight = 23.sp,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(16.dp),
                 )
             }
             Text(
@@ -940,7 +963,7 @@ private fun AboutSection(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun AboutTile(icon: String, title: String, text: String) {
     val c = Spent.colors
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(c.surface2).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Row(Modifier.fillMaxWidth().card(RoundedCornerShape(22.dp)).padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(c.accent), contentAlignment = Alignment.Center) { LucideIcon(icon, size = 22.dp, tint = c.textOnAccent) }
         Column(Modifier.weight(1f)) {
             Text(title, color = c.textPrimary, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)

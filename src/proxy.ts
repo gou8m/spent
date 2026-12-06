@@ -1,68 +1,23 @@
-import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
-import { auth } from "@/auth";
-
-const PUBLIC_PATHS = ["/login", "/register"];
-// Accessible while logged out, but — unlike PUBLIC_PATHS — never bounces an
-// already-logged-in user away (e.g. clicking an old verification link after
-// signing in elsewhere should just show the result, not redirect).
-// /forgot-password and /reset-password belong here rather than in
-// PUBLIC_PATHS: a logged-in user can legitimately land on either — e.g.
-// Profile's "Change password" links to /forgot-password for someone who
-// doesn't remember their *current* password to complete that form.
-const ALWAYS_ACCESSIBLE_PATHS = [
-  "/verify-email",
-  "/verify-email-change",
-  "/forgot-password",
-  "/reset-password",
-  "/terms",
-  "/acceptable-use",
-  "/privacy",
-  "/contact",
-  "/get-started",
-  "/session-ended",
-];
-
-const authProxy = auth((req) => {
-  const { pathname, origin } = req.nextUrl;
-  const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
-  const isAlwaysAccessible = isPublic || ALWAYS_ACCESSIBLE_PATHS.some((p) => pathname.startsWith(p));
-  const isLoggedIn = !!req.auth;
-
-  if (!isLoggedIn && !isAlwaysAccessible && pathname !== "/") {
-    const loginUrl = new URL("/login", origin);
-    loginUrl.searchParams.set("callbackUrl", pathname);
-    return NextResponse.redirect(loginUrl);
-  }
-
-  if (isLoggedIn && isPublic) {
-    return NextResponse.redirect(new URL("/dashboard", origin));
-  }
-});
+import { NextResponse, type NextRequest } from "next/server";
 
 /**
- * While the website is being rebuilt, every page shows one "under construction" page. What stays open: the app's own
- * API, the legal pages, and the pages that email links lead to (verify, reset), so nothing already sent breaks.
+ * Spent is an Android app. The website is one page about it (public/site.html) plus the legal pages, so the old
+ * web app is retired: its pages send visitors to the home page.
+ *
+ * Left open: the legal and contact pages, the pages that email links lead to (verify, reset), and downloads.
+ * The matcher below leaves the API, static files and the app-links file alone.
  */
-const OPEN_PATHS = ["/api", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/forgot-password", "/reset-password", "/downloads", "/construction.html"];
+const OPEN_PATHS = ["/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/forgot-password", "/reset-password", "/downloads"];
 
-const MAINTENANCE_MESSAGE = "Spent is getting a fresh new look. We will be back very soon.";
-
-export default function proxy(req: NextRequest, event: NextFetchEvent) {
-  const { pathname } = req.nextUrl;
-  // The installed app talks only to /api/v1. It treats a 503 as a plain error (it signs out only on a 401), so it shows this
-  // message and keeps the person signed in and their saved copy on the phone.
-  if (pathname.startsWith("/api/v1")) {
-    return NextResponse.json({ error: MAINTENANCE_MESSAGE, code: "maintenance" }, { status: 503, headers: { "Retry-After": "3600", "Cache-Control": "no-store" } });
-  }
-  if (pathname === "/construction.html") return NextResponse.next();
-  if (!OPEN_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
-    return NextResponse.rewrite(new URL("/construction.html", req.url));
-  }
-  return (authProxy as unknown as (r: NextRequest, e: NextFetchEvent) => Response | Promise<Response>)(req, event);
+export default function proxy(req: NextRequest) {
+  const { pathname, origin } = req.nextUrl;
+  if (pathname === "/") return NextResponse.rewrite(new URL("/site.html", origin));
+  if (OPEN_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) return NextResponse.next();
+  return NextResponse.redirect(new URL("/", origin));
 }
 
 export const config = {
-  // Static/app-identity files stay public: the favicon, app icons, manifest and service worker
-  // must load for signed-out visitors too (the login page, the install flow, the offline page).
-  matcher: ["/((?!api(?!/v1)|_next/static|_next/image|favicon.ico|icon|icons|apple-icon|manifest.webmanifest|sw.js|offline.html|\\.well-known|downloads).*)"],
+  // Static and app-identity files stay as they are: the icons, manifest, service worker, the site's own files and the
+  // app-links file; the API answers for itself.
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon|icons|apple-icon|manifest.webmanifest|sw.js|offline.html|site|site.html|\.well-known|downloads).*)"],
 };
