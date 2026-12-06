@@ -2,7 +2,7 @@ export type Theme = "light" | "dark" | "system";
 export const THEME_STORAGE_KEY = "theme";
 
 /** Browser and status-bar colours: the light page colour, and pure black for dark. */
-const THEME_COLOR = { light: "#f4faf2", dark: "#000000" };
+const THEME_COLOR = { light: "#f4f5f8", dark: "#000000" };
 
 export function applyTheme(theme: Theme) {
   const isDark = theme === "dark" || (theme === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);

@@ -18,7 +18,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
 
   const maskable = raw.startsWith("maskable");
   const size = Number(raw.replace("maskable-", ""));
-  const fontData = await readFile(join(process.cwd(), "src/app/_font/plus-jakarta-sans-800.ttf"));
+  const fontData = await readFile(join(process.cwd(), "src/app/_font/inter-800.ttf"));
 
   // A maskable icon is cropped by the launcher into a circle, squircle or square, so it must be
   // full-bleed with the mark inside the central 80% "safe zone". The plain icon is a rounded square.
@@ -33,17 +33,17 @@ export async function GET(_request: Request, { params }: { params: Promise<{ siz
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#1B6B33",
+          background: "radial-gradient(circle at 85% 8%, #2654F0aa, #0F1220 62%)",
           borderRadius: maskable ? 0 : Math.round(size * 0.22),
         }}
       >
-        <span style={{ fontFamily: "Plus Jakarta Sans", fontSize, color: "#ffffff", letterSpacing: -Math.round(size * 0.02) }}>S.</span>
+        <span style={{ fontFamily: "Inter", fontSize, color: "#ffffff", letterSpacing: -Math.round(size * 0.02) }}>S<span style={{ color: "#6E96FF" }}>.</span></span>
       </div>
     ),
     {
       width: size,
       height: size,
-      fonts: [{ name: "Plus Jakarta Sans", data: fontData, style: "normal", weight: 800 }],
+      fonts: [{ name: "Inter", data: fontData, style: "normal", weight: 800 }],
     },
   );
 }

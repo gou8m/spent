@@ -16,33 +16,33 @@
 
 :root {
   /* Surfaces */
-  --bg: #f4faf2;
+  --bg: #f4f5f8;
   --surface: #ffffff;
-  --surface-2: #e8eee9;
-  --surface-3: #d3e5d3;
-  --border: #e1eae2;
-  --border-strong: #c9d6cc;
-  --divider: #d5ded7;
-  --overlay: rgba(20, 35, 26, 0.45);
+  --surface-2: #f0f1f6;
+  --surface-3: #eceef3;
+  --border: #e3e6ee;
+  --border-strong: #cdd2df;
+  --divider: #e3e6ee;
+  --overlay: rgba(15, 18, 32, 0.45);
   --glass: rgba(255, 255, 255, 0.8);
   --glass-border: rgba(255, 255, 255, 0.6);
 
   /* Text */
-  --text-primary: #14231a;
-  --text-secondary: #4a5d50;
-  --text-muted: #4a5d50;
+  --text-primary: #101320;
+  --text-secondary: #4b5064;
+  --text-muted: #5e6376;
   --text-on-accent: #ffffff;
 
   /* Brand accent (forest green) */
-  --accent: #1b6b33;
-  --accent-hover: #14502a;
-  --accent-text: #1b6b33;
-  --accent-subtle: #d3e5d3;
-  --accent-border: #9db5a2;
+  --accent: #2654f0;
+  --accent-hover: #1a3fd6;
+  --accent-text: #1a3fd6;
+  --accent-subtle: rgba(38, 84, 240, 0.08);
+  --accent-border: rgba(38, 84, 240, 0.35);
 
   /* Semantic */
-  --income: #1b6b33;
-  --income-subtle: #d3e5d3;
+  --income: #08754a;
+  --income-subtle: rgba(18, 163, 109, 0.12);
   --expense: #b3261e;
   --expense-subtle: #fde3df;
   --savings: #1b4f7a;
@@ -51,13 +51,13 @@
   --warning-subtle: #f6e7d3;
   --error: #b3261e;
   --error-subtle: #fde3df;
-  --success: #1b6b33;
-  --success-subtle: #d3e5d3;
+  --success: #08754a;
+  --success-subtle: rgba(18, 163, 109, 0.12);
   --info: #1b4f7a;
   --info-subtle: #c4e4ff;
 
   /* Hero / sky cards */
-  --hero-gradient: var(--accent);
+  --hero-gradient: linear-gradient(145deg, #161a2e, #0b0e1c);
   --hero-text: #ffffff;
   --hero-text-secondary: rgba(255, 255, 255, 0.82);
   --sky: #c4e4ff;
@@ -69,24 +69,24 @@
   --bar-expense: var(--expense);
 
   /* Progress bars */
-  --bar-fill: #2e8b4a;
-  --toast-action: #8deb9a;
+  --bar-fill: #2654f0;
+  --toast-action: #8fa8ff;
   --bar-track: #ffffff;
 
   /* Categorical, chart-series-only — fixed order for multi-series charts
      (donut legends, account balance lines), matching the reference. */
-  --chart-1: #1b6b33;
-  --chart-2: #5cc77a;
+  --chart-1: #2654f0;
+  --chart-2: #7c9bff;
   --chart-3: #1b4f7a;
   --chart-4: #7fb8ea;
-  --chart-5: #b9c8bc;
+  --chart-5: #b9bfd0;
   --chart-6: #6b4fb3;
 
   /* Elevation — reserved for FAB, primary form button, sheets, popovers, menus */
-  --shadow-xs: 0 1px 2px rgba(20, 35, 26, 0.04);
-  --shadow-sm: 0 2px 8px rgba(20, 35, 26, 0.06), 0 1px 2px rgba(20, 35, 26, 0.04);
-  --shadow-md: 0 8px 24px rgba(20, 35, 26, 0.1), 0 2px 6px rgba(20, 35, 26, 0.05);
-  --shadow-lg: 0 24px 56px rgba(20, 35, 26, 0.16), 0 8px 16px rgba(20, 35, 26, 0.07);
+  --shadow-xs: 0 1px 2px rgba(15, 18, 32, 0.04);
+  --shadow-sm: 0 2px 8px rgba(15, 18, 32, 0.06), 0 1px 2px rgba(15, 18, 32, 0.04);
+  --shadow-md: 0 8px 24px rgba(15, 18, 32, 0.1), 0 2px 6px rgba(15, 18, 32, 0.05);
+  --shadow-lg: 0 24px 56px rgba(15, 18, 32, 0.16), 0 8px 16px rgba(15, 18, 32, 0.07);
 
   /* Radius — icon tiles 14-16 / inputs+buttons 16-18 / cards 22-26 / hero+FAB 28 */
   --radius-sm: 14px;
@@ -113,13 +113,13 @@
   --text-primary: #f4f4f4;
   --text-secondary: #a4a4a4;
   --text-muted: #8a8a8a;
-  --text-on-accent: #06130a;
+  --text-on-accent: #06102e;
 
-  --accent: #6fdc8c;
-  --accent-hover: #8ee6a6;
-  --accent-text: #6fdc8c;
-  --accent-subtle: rgba(111, 220, 140, 0.13);
-  --accent-border: rgba(111, 220, 140, 0.32);
+  --accent: #8fa8ff;
+  --accent-hover: #b0c1ff;
+  --accent-text: #8fa8ff;
+  --accent-subtle: rgba(143, 168, 255, 0.13);
+  --accent-border: rgba(143, 168, 255, 0.32);
 
   --income: #6fdc8c;
   --income-subtle: rgba(111, 220, 140, 0.18);
@@ -137,7 +137,7 @@
   --info-subtle: rgba(23, 50, 74, 0.6);
 
   /* Hero / sky cards */
-  --hero-gradient: linear-gradient(145deg, #1d6b3a, #0f3d22);
+  --hero-gradient: linear-gradient(145deg, #161a2e, #0b0e1c);
   --hero-text: #ffffff;
   --hero-text-secondary: rgba(255, 255, 255, 0.78);
   --sky: #0f1d2b;
@@ -145,14 +145,14 @@
   --sky-text-secondary: #a9cbe8;
 
   --bar-fill: #2e8b4a;
-  --toast-action: #1b6b33;
+  --toast-action: #2654f0;
   --bar-track: #1c1c1c;
 
-  --chart-1: #6fdc8c;
-  --chart-2: #5cc77a;
+  --chart-1: #8fa8ff;
+  --chart-2: #5fdca6;
   --chart-3: #7fb8ea;
   --chart-4: #cfe8ff;
-  --chart-5: #5a6e60;
+  --chart-5: #5a6076;
   --chart-6: #b39ddb;
 
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.28);

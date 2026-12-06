@@ -5,10 +5,10 @@ import { ImageResponse } from "next/og";
 export const size = { width: 32, height: 32 };
 export const contentType = "image/png";
 
-// Same weight/family as the site's display font (Plus Jakarta Sans, see layout.tsx) —
+// Same weight/family as the site's display font (Inter, see layout.tsx) —
 // next/font can't be reused here, so its ExtraBold TTF is vendored in ./_font instead.
 export default async function Icon() {
-  const fontData = await readFile(join(process.cwd(), "src/app/_font/plus-jakarta-sans-800.ttf"));
+  const fontData = await readFile(join(process.cwd(), "src/app/_font/inter-800.ttf"));
 
   return new ImageResponse(
     (
@@ -19,13 +19,13 @@ export default async function Icon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#1B6B33",
+          background: "radial-gradient(circle at 85% 8%, #2654F0aa, #0F1220 62%)",
           borderRadius: 7,
         }}
       >
-        <span style={{ fontFamily: "Plus Jakarta Sans", fontSize: 22, color: "#ffffff", letterSpacing: -1 }}>S.</span>
+        <span style={{ fontFamily: "Inter", fontSize: 22, color: "#ffffff", letterSpacing: -1 }}>S<span style={{ color: "#6E96FF" }}>.</span></span>
       </div>
     ),
-    { ...size, fonts: [{ name: "Plus Jakarta Sans", data: fontData, style: "normal", weight: 800 }] },
+    { ...size, fonts: [{ name: "Inter", data: fontData, style: "normal", weight: 800 }] },
   );
 }
