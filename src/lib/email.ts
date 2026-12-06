@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { escapeHtml, renderEmailLayout } from "@/lib/email-layout";
+import { newLookEmail } from "@/lib/email-newlook";
 
 /**
  * RESEND_API_KEY must be set for real delivery. Each transactional email uses
@@ -15,7 +16,7 @@ const FROM_WELCOME = process.env.EMAIL_FROM_WELCOME ?? process.env.EMAIL_FROM ??
 const FROM_NOREPLY = process.env.EMAIL_FROM_NOREPLY ?? process.env.EMAIL_FROM ?? SANDBOX_FROM;
 const REPLY_TO = process.env.EMAIL_REPLY_TO || undefined;
 
-async function send(params: { from: string; to: string; subject: string; html: string }, fallbackLinkDescription: string, url: string) {
+async function send(params: { from: string; to: string; subject: string; html: string; text?: string }, fallbackLinkDescription: string, url: string) {
   if (!resend) {
     console.warn(`[email] RESEND_API_KEY not set — ${fallbackLinkDescription} for ${params.to}: ${url}`);
     return;
@@ -157,4 +158,11 @@ export async function sendDataClearedEmail(to: string, name: string, appUrl: str
     footerNote: NOT_YOU,
   });
   await send({ from: FROM_NOREPLY, to, subject: "All your Spent data was cleared", html }, "data cleared email", appUrl);
+}
+
+/** The one-time "new look" announcement. Not sent by anything yet: the owner decides when, and to whom. */
+export async function sendNewLookEmail(to: string, name: string) {
+  const origin = process.env.NEXT_PUBLIC_APP_URL || "https://spentonline.in";
+  const { subject, html, text } = newLookEmail(name, "https://github.com/gou8m/spent/releases/latest/download/spent.apk", `${origin}/email/new-look.png`);
+  await send({ from: FROM_WELCOME, to, subject, html, text }, "new look announcement", origin);
 }
