@@ -35,6 +35,18 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // The owner's dashboard: never cached, never framed, never indexed, no referrer, and forms only post back to this site.
+        source: "/AdminLogin/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" },
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+          { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
+        ],
+      },
+      {
         // The Android app download: always saved as a file, never served from a stale cache.
         source: "/downloads/:path*",
         headers: [

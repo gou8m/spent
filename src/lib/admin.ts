@@ -1,36 +1,31 @@
-import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
+import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/db";
-
-const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+import { matchStep, newSecret } from "@/lib/totp";
 
 /**
- * The owner's private dashboard at /AdminLogin/<secret>. Two locks: the address carries a long random secret (only its
- * hash is kept, table AppSetting key "admin_link", so the address cannot be read back from the database), and a password.
- * The password is kept only as a salted scrypt hash in the AppSetting table
- * (key "admin_password"); signing in sets a signed, httpOnly cookie that lasts 12 hours. Wrong guesses are rate limited.
+ * The owner's private dashboard at /AdminLogin/<secret>. Defence in depth, so a leaked link or a cracked password alone gets nobody in:
+ *  1. the address carries a 256-bit secret (only its hash is stored);
+ *  2. a long random password (salted scrypt, only the hash is stored);
+ *  3. a 6-digit code from an authenticator app, each code usable once, the app secret stored encrypted;
+ *  4. one session at a time, two hours, tied to the browser it started in, revocable from the server;
+ *  5. personal details are masked on screen, and the full list only leaves through an Excel download that asks for a fresh code;
+ *  6. every sign-in, failure and download is written to a log shown on the dashboard.
  */
 const KEY = "admin_password";
 const LINK_KEY = "admin_link";
+const TOTP_KEY = "admin_totp";
+const TOTP_LAST = "admin_totp_last";
+const SID_KEY = "admin_sid";
+export const ADMIN_COOKIE = "spent_admin";
+const SESSION_HOURS = 2;
 
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
+const scrypt = (pw: string, salt: Buffer, len: number, cost: number) =>
+  new Promise<Buffer>((resolve, reject) => scryptCb(pw, salt, len, { N: cost, r: 8, p: 1, maxmem: 128 * 1024 * 1024 }, (e, k) => (e ? reject(e) : resolve(k))));
 
-/** Whether [key], the last part of the address, is the owner's secret. Constant time. */
-export async function isAdminKey(key: string): Promise<boolean> {
-  if (!/^[a-f0-9]{64}$/.test(key)) return false;
-  const row = await prisma.appSetting.findUnique({ where: { key: LINK_KEY } });
-  if (!row) return false;
-  const a = Buffer.from(sha(key), "hex");
-  const b = Buffer.from(row.value, "hex");
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
-export async function setAdminKey(key: string) {
-  await prisma.appSetting.upsert({ where: { key: LINK_KEY }, create: { key: LINK_KEY, value: sha(key) }, update: { value: sha(key) } });
-}
-export const ADMIN_COOKIE = "spent_admin";
-const SESSION_HOURS = 12;
+const get = async (key: string) => (await prisma.appSetting.findUnique({ where: { key } }))?.value ?? null;
+const put = (key: string, value: string) => prisma.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
 
 function secret() {
   const value = process.env.AUTH_SECRET;
@@ -38,34 +33,117 @@ function secret() {
   return new TextEncoder().encode(value);
 }
 
+/** Whether [key], the last part of the address, is the owner's secret. Constant time. */
+export async function isAdminKey(key: string): Promise<boolean> {
+  if (!/^[a-f0-9]{64}$/.test(key)) return false;
+  const stored = await get(LINK_KEY);
+  if (!stored) return false;
+  const a = Buffer.from(sha(key), "hex");
+  const b = Buffer.from(stored, "hex");
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export const setAdminKey = (key: string) => put(LINK_KEY, sha(key));
+
 export async function setAdminPassword(password: string) {
   const salt = randomBytes(16);
-  const hash = await scrypt(password, salt, 64);
-  await prisma.appSetting.upsert({ where: { key: KEY }, create: { key: KEY, value: `${salt.toString("hex")}:${hash.toString("hex")}` }, update: { value: `${salt.toString("hex")}:${hash.toString("hex")}` } });
+  await put(KEY, `v2:${salt.toString("hex")}:${(await scrypt(password, salt, 64, 32768)).toString("hex")}`);
 }
 
 export async function checkAdminPassword(password: string): Promise<boolean> {
-  const row = await prisma.appSetting.findUnique({ where: { key: KEY } });
-  if (!row) return false;
-  const [saltHex, hashHex] = row.value.split(":");
+  const stored = await get(KEY);
+  if (!stored) return false;
+  const parts = stored.split(":");
+  const v2 = parts[0] === "v2";
+  const [saltHex, hashHex] = v2 ? [parts[1], parts[2]] : [parts[0], parts[1]];
   const expected = Buffer.from(hashHex ?? "", "hex");
-  const actual = await scrypt(password, Buffer.from(saltHex ?? "", "hex"), 64);
+  const actual = await scrypt(password, Buffer.from(saltHex ?? "", "hex"), 64, v2 ? 32768 : 16384);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
-export async function signAdminSession(): Promise<{ token: string; maxAge: number }> {
-  const token = await new SignJWT({ typ: "admin" }).setProtectedHeader({ alg: "HS256" }).setSubject("owner").setIssuedAt().setExpirationTime(`${SESSION_HOURS}h`).sign(secret());
+/* ---- the authenticator-app secret, stored encrypted (AES-256-GCM, key derived from AUTH_SECRET) ---- */
+const sealKey = () => Buffer.from(hkdfSync("sha256", Buffer.from(process.env.AUTH_SECRET ?? ""), "spent-admin", "totp-seal", 32));
+
+export async function setAdminTotp(totp: Buffer) {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", sealKey(), iv);
+  const ct = Buffer.concat([c.update(totp), c.final()]);
+  await put(TOTP_KEY, [iv, c.getAuthTag(), ct].map((b) => b.toString("hex")).join(":"));
+  await put(TOTP_LAST, "0");
+}
+
+async function totpSecret(): Promise<Buffer | null> {
+  const stored = await get(TOTP_KEY);
+  if (!stored) return null;
+  try {
+    const [iv, tag, ct] = stored.split(":").map((h) => Buffer.from(h, "hex"));
+    const d = createDecipheriv("aes-256-gcm", sealKey(), iv);
+    d.setAuthTag(tag);
+    return Buffer.concat([d.update(ct), d.final()]);
+  } catch {
+    return null;
+  }
+}
+
+/** Checks a 6-digit code and burns it: the same code (or an older one) never works twice. */
+export async function checkAdminCode(code: string): Promise<boolean> {
+  const secretBytes = await totpSecret();
+  if (!secretBytes) return false;
+  const step = matchStep(secretBytes, code.trim());
+  if (step === null) return false;
+  if (step <= Number((await get(TOTP_LAST)) ?? "0")) return false;
+  await put(TOTP_LAST, String(step));
+  return true;
+}
+
+export { newSecret };
+
+/* ---- the session: one at a time, two hours, tied to the browser that signed in ---- */
+const agentTag = (agent: string) => sha(agent).slice(0, 16);
+
+export async function signAdminSession(agent: string): Promise<{ token: string; maxAge: number }> {
+  const sid = randomBytes(24).toString("hex");
+  await put(SID_KEY, sha(sid));
+  const token = await new SignJWT({ typ: "admin", sid, ua: agentTag(agent) }).setProtectedHeader({ alg: "HS256" }).setSubject("owner").setIssuedAt().setExpirationTime(`${SESSION_HOURS}h`).sign(secret());
   return { token, maxAge: SESSION_HOURS * 3600 };
 }
 
-export async function verifyAdminSession(token: string | undefined): Promise<boolean> {
+export async function verifyAdminSession(token: string | undefined, agent: string): Promise<boolean> {
   if (!token) return false;
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
-    return payload.typ === "admin" && payload.sub === "owner";
+    if (payload.typ !== "admin" || payload.sub !== "owner" || payload.ua !== agentTag(agent) || typeof payload.sid !== "string") return false;
+    const stored = await get(SID_KEY);
+    if (!stored) return false;
+    const a = Buffer.from(sha(payload.sid), "hex");
+    const b = Buffer.from(stored, "hex");
+    return a.length === b.length && timingSafeEqual(a, b);
   } catch {
     return false;
   }
+}
+
+/** Ends every dashboard session, wherever it is open. */
+export const revokeAdminSessions = () => prisma.appSetting.deleteMany({ where: { key: SID_KEY } });
+
+/* ---- the log ---- */
+export async function audit(event: string, ip: string, agent: string) {
+  try {
+    await prisma.adminAudit.create({ data: { event, ip: ip.slice(0, 64), agent: agent.slice(0, 160) } });
+  } catch (err) {
+    console.error("[admin-audit]", err);
+  }
+}
+
+/* ---- masking, so the screen never shows a whole address or number ---- */
+export function maskEmail(email: string): string {
+  const [local = "", domain = ""] = email.split("@");
+  return `${local.slice(0, 1)}${"•".repeat(Math.max(2, Math.min(6, local.length - 1)))}@${domain}`;
+}
+export function maskPhone(phone: string | null): string | null {
+  if (!phone) return null;
+  const digits = phone.replace(/\D/g, "");
+  return digits.length < 4 ? "••••" : `•••• ${digits.slice(-2)}`;
 }
 
 const DAY = 86_400_000;
@@ -88,6 +166,7 @@ export interface AdminStats {
   prefs: Count[];
   users: { id: string; name: string; email: string; phone: string | null; birthday: Date | null; joined: Date; verified: boolean; currency: string; lastActive: Date | null; transactions: number; accounts: number; hasPush: boolean; lastBackupAt: Date | null; pendingDeletion: boolean }[];
   emails: { total: number; last30: number; byStatus: { status: string; count: number }[]; byKind: { kind: string; count: number; delivered: number }[]; recent: { kind: string; to: string; status: string; at: Date }[] };
+  audit: { event: string; ip: string; agent: string; at: Date }[];
   github: { stars: number; forks: number; openIssues: number; sizeKb: number; releases: { tag: string; published: string; downloads: number; size: number }[]; totalDownloads: number } | null;
 }
 
@@ -126,7 +205,7 @@ export async function adminStats(): Promise<AdminStats> {
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   const istDay = (back: number) => new Date(now.getTime() + 5.5 * 3_600_000 - back * DAY).toISOString().slice(0, 10);
 
-  const [users, txByUser, accByUser, sessions, pushUsers, counts, gh, signupRows, activityRows, mailTotal, mailRecent30, mailByStatus, mailByKind, mailRecent, accTypes, txTypes, devices] = await Promise.all([
+  const [users, txByUser, accByUser, sessions, pushUsers, counts, gh, signupRows, activityRows, mailTotal, mailRecent30, mailByStatus, mailByKind, mailRecent, accTypes, txTypes, devices, auditRows] = await Promise.all([
     prisma.user.findMany({
       orderBy: { createdAt: "desc" },
       take: 1000,
@@ -155,6 +234,7 @@ export async function adminStats(): Promise<AdminStats> {
     prisma.account.groupBy({ by: ["type"], _count: { _all: true } }),
     prisma.transaction.groupBy({ by: ["type"], _count: { _all: true } }),
     prisma.apiSession.groupBy({ by: ["deviceName"], _count: { _all: true } }),
+    prisma.adminAudit.findMany({ orderBy: { createdAt: "desc" }, take: 12 }),
   ]);
 
   const tx = new Map(txByUser.map((r) => [r.userId, r._count._all]));
@@ -216,6 +296,7 @@ export async function adminStats(): Promise<AdminStats> {
       byKind: [...mailByKind.reduce((m, r) => m.set(r.kind, { kind: r.kind, count: (m.get(r.kind)?.count ?? 0) + r._count._all, delivered: (m.get(r.kind)?.delivered ?? 0) + (r.status === "delivered" ? r._count._all : 0) }), new Map<string, { kind: string; count: number; delivered: number }>()).values()].sort((a, b) => b.count - a.count),
       recent: mailRecent.map((r) => ({ kind: r.kind, to: r.toEmail, status: r.status, at: r.createdAt })),
     },
+    audit: auditRows.map((r) => ({ event: r.event, ip: r.ip, agent: r.agent, at: r.createdAt })),
     github: gh,
   };
 }

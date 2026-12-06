@@ -572,3 +572,14 @@ model EmailLog {
   @@index([createdAt])
   @@index([toEmail])
 }
+
+// Security log for the owner's dashboard: every sign-in, failure, download and sign-out.
+model AdminAudit {
+  id        String   @id @default(cuid())
+  event     String
+  ip        String
+  agent     String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}

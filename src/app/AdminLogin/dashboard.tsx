@@ -1,5 +1,9 @@
-import { adminStats, type AdminStats } from "@/lib/admin";
-import { adminLogoutAction } from "@/actions/admin";
+import { adminStats, maskEmail, maskPhone, type AdminStats } from "@/lib/admin";
+import { adminLogoutAction, adminSignOutEverywhereAction } from "@/actions/admin";
+import { PeopleList } from "./people-list";
+import { ExportForm } from "./export-form";
+
+const DAY_MS = 86_400_000;
 
 const IST = "Asia/Kolkata";
 const date = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST }) : "Never");
@@ -144,10 +148,7 @@ export async function Dashboard({ secret }: { secret: string }) {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-[1.75rem] font-extrabold tracking-[-1px] text-accent-text">Spent.</p>
         <div className="flex items-center gap-2">
-          <a href={`/AdminLogin/${secret}/export`} className="inline-flex h-10 items-center gap-2 rounded-full bg-accent px-4 text-sm font-bold text-text-on-accent shadow-[0_12px_24px_-12px_var(--accent)] transition hover:bg-accent-hover">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" /></svg>
-            Excel
-          </a>
+          <ExportForm secret={secret} />
           <form action={adminLogoutAction}><input type="hidden" name="key" value={secret} /><button type="submit" className="h-10 rounded-full bg-surface-3 px-4 text-sm font-bold text-text-primary transition hover:bg-border">Sign out</button></form>
         </div>
       </header>
@@ -266,33 +267,31 @@ export async function Dashboard({ secret }: { secret: string }) {
         )}
       </Card>
 
-      <Card title="Everyone" sub={`${s.users.length} accounts, newest first. Names, emails, phones and birthdays only: no amounts or entries are shown. Use Excel above to download the list.`} className="mt-4">
-        <div className="-mx-2 overflow-x-auto">
-          <table className="w-full min-w-[1000px] text-left text-sm">
-            <thead>
-              <tr className="text-[0.75rem] font-bold uppercase tracking-wider text-text-secondary">
-                {["Name", "Email", "Phone", "Birthday", "Joined", "Last active", "Entries", "Accts", "Cur.", "Alerts", "Backup"].map((h) => <th key={h} className="px-2 pb-3 font-bold">{h}</th>)}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-divider">
-              {s.users.map((u) => (
-                <tr key={u.id} className="align-middle">
-                  <td className="px-2 py-3 font-bold text-text-primary">{u.name}{u.pendingDeletion && <span className="ml-2 rounded-full bg-error-subtle px-2 py-0.5 text-[0.6875rem] font-bold text-error">deleting</span>}</td>
-                  <td className="px-2 py-3 text-text-secondary">{u.email}{!u.verified && <span className="ml-2 text-[0.6875rem] font-bold text-warning">unverified</span>}</td>
-                  <td className="whitespace-nowrap px-2 py-3 text-text-secondary">{u.phone ?? "—"}</td>
-                  <td className="whitespace-nowrap px-2 py-3 text-text-secondary">{u.birthday ? date(u.birthday) : "—"}</td>
-                  <td className="whitespace-nowrap px-2 py-3 text-text-secondary">{date(u.joined)}</td>
-                  <td className="whitespace-nowrap px-2 py-3 text-text-secondary">{when(u.lastActive, now)}</td>
-                  <td className="px-2 py-3 font-semibold text-text-primary">{n(u.transactions)}</td>
-                  <td className="px-2 py-3 font-semibold text-text-primary">{u.accounts}</td>
-                  <td className="px-2 py-3 text-text-secondary">{u.currency}</td>
-                  <td className="px-2 py-3">{u.hasPush ? <span className="font-bold text-income">On</span> : <span className="text-text-secondary">Off</span>}</td>
-                  <td className="whitespace-nowrap px-2 py-3 text-text-secondary">{u.lastBackupAt ? date(u.lastBackupAt) : "None"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+      <Card title="Everyone" sub={`${s.users.length} accounts. Emails and phones are hidden on screen; the full list is in the Excel download, which asks for a fresh code.`} className="mt-4">
+        <PeopleList
+          people={s.users.map((u) => {
+            const ageMs = u.lastActive ? now - u.lastActive.getTime() : null;
+            return {
+              id: u.id, name: u.name, email: maskEmail(u.email), phone: maskPhone(u.phone), birthday: u.birthday ? `${Math.floor((now - u.birthday.getTime()) / (365.25 * DAY_MS))} years old` : null, joined: date(u.joined),
+              last: when(u.lastActive, now), lastTone: ageMs === null ? "never" : ageMs < DAY_MS ? "now" : ageMs < 7 * DAY_MS ? "week" : "old",
+              entries: u.transactions, accounts: u.accounts, currency: u.currency, alerts: u.hasPush, backup: u.lastBackupAt ? date(u.lastBackupAt) : null,
+              verified: u.verified, deleting: u.pendingDeletion, active7: ageMs !== null && ageMs < 7 * DAY_MS,
+            };
+          })}
+        />
+      </Card>
+
+      <Card title="Security" sub="Every sign-in, failure and download. If you do not recognise a line, sign out everywhere and tell me." className="mt-4">
+        <ul className="divide-y divide-divider text-sm">
+          {s.audit.length === 0 && <li className="py-2 text-text-secondary">Nothing yet.</li>}
+          {s.audit.map((e, i) => (
+            <li key={i} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5">
+              <span className={`font-semibold ${/failed|refused|blocked/.test(e.event) ? "text-error" : "text-text-primary"}`}>{e.event}</span>
+              <span className="text-text-secondary">{e.ip} · {when(e.at, now)}</span>
+            </li>
+          ))}
+        </ul>
+        <form action={adminSignOutEverywhereAction} className="mt-4"><input type="hidden" name="key" value={secret} /><button type="submit" className="h-10 rounded-full bg-error-subtle px-4 text-sm font-bold text-error transition hover:opacity-80">Sign out everywhere</button></form>
       </Card>
 
       <p className="mt-8 text-center text-[0.75rem] text-text-secondary">Private. Read only.</p>

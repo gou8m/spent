@@ -15,7 +15,8 @@ export default async function AdminPage({ params }: { params: Promise<{ key: str
   if (!(await withinRateLimit(`admin-key:${ipFromHeaders(await headers())}`, 20, 900))) notFound();
   if (!(await isAdminKey(key))) notFound();
 
-  if (await verifyAdminSession((await cookies()).get(ADMIN_COOKIE)?.value)) return <Dashboard secret={key} />;
+  const agent = (await headers()).get("user-agent") ?? "";
+  if (await verifyAdminSession((await cookies()).get(ADMIN_COOKIE)?.value, agent)) return <Dashboard secret={key} />;
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-6 py-12">
       <p className="text-[2rem] font-extrabold tracking-[-1.2px] text-accent-text">Spent.</p>

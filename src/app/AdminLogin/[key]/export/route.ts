@@ -1,6 +1,6 @@
 import { cookies, headers } from "next/headers";
 import ExcelJS from "exceljs";
-import { ADMIN_COOKIE, exportRows, isAdminKey, verifyAdminSession } from "@/lib/admin";
+import { ADMIN_COOKIE, audit, checkAdminCode, exportRows, isAdminKey, verifyAdminSession } from "@/lib/admin";
 import { ipFromHeaders, withinRateLimit } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -8,11 +8,25 @@ export const runtime = "nodejs";
 
 const notFound = () => new Response("Not found", { status: 404 });
 
-/** The owner's list of people (name, email, phone, date of birth) as an Excel file. Needs the secret address AND a signed-in session. */
-export async function GET(_req: Request, { params }: { params: Promise<{ key: string }> }) {
+/**
+ * The full list of people (name, email, phone, date of birth) as an Excel file. The only place whole addresses and numbers
+ * leave the server. Needs the secret address, a signed-in session AND a fresh authenticator code, entered for this download.
+ */
+export async function POST(req: Request, { params }: { params: Promise<{ key: string }> }) {
   const { key } = await params;
-  if (!(await withinRateLimit(`admin-export:${ipFromHeaders(await headers())}`, 10, 900))) return notFound();
-  if (!(await isAdminKey(key)) || !(await verifyAdminSession((await cookies()).get(ADMIN_COOKIE)?.value))) return notFound();
+  const h = await headers();
+  const ip = ipFromHeaders(h);
+  const agent = h.get("user-agent") ?? "";
+  if (!(await withinRateLimit(`admin-export:${ip}`, 5, 900))) return notFound();
+  if (!(await isAdminKey(key)) || !(await verifyAdminSession((await cookies()).get(ADMIN_COOKIE)?.value, agent))) return notFound();
+  // Same origin only: a form on another site cannot start a download.
+  const origin = req.headers.get("origin");
+  if (origin && new URL(origin).host !== h.get("host")) return notFound();
+  const code = String((await req.formData()).get("code") ?? "");
+  if (!(await checkAdminCode(code))) {
+    await audit("download refused (wrong code)", ip, agent);
+    return new Response("That code is not right. Go back and try the next one.", { status: 403, headers: { "Cache-Control": "no-store" } });
+  }
 
   const people = await exportRows();
   const book = new ExcelJS.Workbook();
@@ -40,6 +54,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ key: st
   });
   sheet.autoFilter = { from: "A1", to: "G1" };
 
+  await audit(`downloaded the list (${people.length} people)`, ip, agent);
   const buffer = Buffer.from(await book.xlsx.writeBuffer());
   return new Response(buffer, {
     headers: {
