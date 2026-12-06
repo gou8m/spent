@@ -12,8 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Design reference pack (not shipped — redesign source material only)
-    "design-reference/**",
+    // Not part of the server: design drawing scripts, the Android app and the one-page site's static files
+    "docs/**",
+    "android-app/**",
+    "public/**",
   ]),
 ]);
 
