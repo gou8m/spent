@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server";
 import { auth } from "@/auth";
 
 const PUBLIC_PATHS = ["/login", "/register"];
@@ -22,7 +22,7 @@ const ALWAYS_ACCESSIBLE_PATHS = [
   "/session-ended",
 ];
 
-export default auth((req) => {
+const authProxy = auth((req) => {
   const { pathname, origin } = req.nextUrl;
   const isPublic = PUBLIC_PATHS.some((p) => pathname.startsWith(p));
   const isAlwaysAccessible = isPublic || ALWAYS_ACCESSIBLE_PATHS.some((p) => pathname.startsWith(p));
@@ -38,6 +38,21 @@ export default auth((req) => {
     return NextResponse.redirect(new URL("/dashboard", origin));
   }
 });
+
+/**
+ * While the website is being rebuilt, every page shows one "under construction" page. What stays open: the app's own
+ * API, the legal pages, and the pages that email links lead to (verify, reset), so nothing already sent breaks.
+ */
+const OPEN_PATHS = ["/api", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/forgot-password", "/reset-password", "/downloads", "/construction.html"];
+
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  const { pathname } = req.nextUrl;
+  if (pathname === "/construction.html") return NextResponse.next();
+  if (!OPEN_PATHS.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
+    return NextResponse.rewrite(new URL("/construction.html", req.url));
+  }
+  return (authProxy as unknown as (r: NextRequest, e: NextFetchEvent) => Response | Promise<Response>)(req, event);
+}
 
 export const config = {
   // Static/app-identity files stay public: the favicon, app icons, manifest and service worker
