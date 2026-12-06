@@ -239,7 +239,7 @@ export async function Dashboard({ secret }: { secret: string }) {
                 <ul className="mt-2 divide-y divide-divider text-sm">
                   {s.emails.recent.map((r, i) => (
                     <li key={i} className="flex items-center justify-between gap-3 py-2">
-                      <span className="min-w-0 flex-1 truncate"><span className="font-semibold capitalize text-text-primary">{r.kind}</span> <span className="text-text-secondary">· {r.to}</span></span>
+                      <span className="min-w-0 flex-1 truncate"><span className="font-semibold capitalize text-text-primary">{r.kind}</span> <span className="text-text-secondary">· {maskEmail(r.to)}</span></span>
                       <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[0.6875rem] font-bold ${r.status === "delivered" ? "bg-accent-subtle text-accent-text" : ["bounced", "complained", "failed"].includes(r.status) ? "bg-error-subtle text-error" : "bg-surface-3 text-text-secondary"}`}>{r.status}</span>
                       <span className="hidden shrink-0 text-text-secondary sm:inline">{when(r.at, now)}</span>
                     </li>
@@ -267,7 +267,7 @@ export async function Dashboard({ secret }: { secret: string }) {
         )}
       </Card>
 
-      <Card title="Everyone" sub={`${s.users.length} accounts. Emails and phones are hidden on screen; the full list is in the Excel download, which asks for a fresh code.`} className="mt-4">
+      <Card title="Everyone" sub={`${s.users.length} accounts. Emails and phones are hidden on screen; the full list is in the Excel download, which asks for a fresh code.`} className="mt-4 !px-3 sm:!px-6">
         <PeopleList
           people={s.users.map((u) => {
             const ageMs = u.lastActive ? now - u.lastActive.getTime() : null;
