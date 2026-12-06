@@ -85,14 +85,17 @@ async function totpSecret(): Promise<Buffer | null> {
   }
 }
 
-/** Checks a 6-digit code and burns it: the same code (or an older one) never works twice. */
-export async function checkAdminCode(code: string): Promise<boolean> {
+/**
+ * Checks a 6-digit code. With [burn] (the default) a correct code is used up: the same code, or any older one, never works twice.
+ * Sign-in first looks without burning, so a mistyped password does not waste the owner's code.
+ */
+export async function checkAdminCode(code: string, burn = true): Promise<boolean> {
   const secretBytes = await totpSecret();
   if (!secretBytes) return false;
   const step = matchStep(secretBytes, code.trim());
   if (step === null) return false;
   if (step <= Number((await get(TOTP_LAST)) ?? "0")) return false;
-  await put(TOTP_LAST, String(step));
+  if (burn) await put(TOTP_LAST, String(step));
   return true;
 }
 

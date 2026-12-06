@@ -28,8 +28,8 @@ export async function adminLoginAction(_prev: { error?: string } | undefined, fo
   const code = String(form.get("code") ?? "");
   const keyOk = await isAdminKey(key);
   const passOk = password.length > 0 && password.length <= 200 && (await checkAdminPassword(password));
-  const codeOk = await checkAdminCode(code);
-  if (!(keyOk && passOk && codeOk)) {
+  const codeOk = await checkAdminCode(code, false);
+  if (!(keyOk && passOk && codeOk && (await checkAdminCode(code)))) {
     await audit(`sign-in failed (${[keyOk ? "" : "address", passOk ? "" : "password", codeOk ? "" : "code"].filter(Boolean).join(", ")} wrong)`, ip, agent);
     return { error: WRONG };
   }
