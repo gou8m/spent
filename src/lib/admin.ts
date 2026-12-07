@@ -118,6 +118,46 @@ export async function verifyAdminSession(token: string | undefined, agent: strin
   }
 }
 
+/** When this browser's session ends (epoch ms), or null if it is not a valid session. */
+export async function adminSessionExpiry(token: string | undefined, agent: string): Promise<number | null> {
+  if (!token || !(await verifyAdminSession(token, agent))) return null;
+  try {
+    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
+    return typeof payload.exp === "number" ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** When each sign-in factor was last changed, for the Security screen. */
+export async function adminFactorDates() {
+  const rows = await prisma.appSetting.findMany({ where: { key: { in: [KEY, LINK_KEY, TOTP_KEY] } }, select: { key: true, updatedAt: true } });
+  const at = (k: string) => rows.find((r) => r.key === k)?.updatedAt ?? null;
+  return { password: at(KEY), link: at(LINK_KEY), authenticator: at(TOTP_KEY) };
+}
+
+/* ---- replacing the authenticator: the new secret waits until a code from it is entered, so nobody is locked out ---- */
+const TOTP_PENDING = "admin_totp_pending";
+
+export async function startAdminTotpReset(): Promise<Buffer> {
+  const fresh = newSecret();
+  await put(TOTP_PENDING, `plain:${fresh.toString("hex")}:${Date.now()}`);
+  return fresh;
+}
+
+export async function finishAdminTotpReset(code: string): Promise<boolean> {
+  const stored = await get(TOTP_PENDING);
+  if (!stored?.startsWith("plain:")) return false;
+  const [, hex, at] = stored.split(":");
+  if (Date.now() - Number(at) > 10 * 60_000) return false;
+  const pending = Buffer.from(hex ?? "", "hex");
+  if (pending.length !== 20 || matchStep(pending, code.trim()) === null) return false;
+  await setAdminTotp(pending);
+  await put(TOTP_LAST, String(Math.floor(Date.now() / 30_000)));
+  await prisma.appSetting.deleteMany({ where: { key: TOTP_PENDING } });
+  return true;
+}
+
 /** Ends every dashboard session, wherever it is open. */
 export const revokeAdminSessions = () => prisma.appSetting.deleteMany({ where: { key: SID_KEY } });
 
@@ -159,7 +199,7 @@ export interface AdminStats {
   accountTypes: Count[];
   entryTypes: Count[];
   prefs: Count[];
-  users: { id: string; name: string; email: string; phone: string | null; birthday: Date | null; joined: Date; verified: boolean; currency: string; lastActive: Date | null; transactions: number; accounts: number; hasPush: boolean; lastBackupAt: Date | null; pendingDeletion: boolean }[];
+  users: { id: string; name: string; email: string; phone: string | null; birthday: Date | null; joined: Date; verified: boolean; currency: string; lastActive: Date | null; transactions: number; accounts: number; hasPush: boolean; lastBackupAt: Date | null; pendingDeletion: boolean; deletionDueAt: Date | null }[];
   emails: { total: number; last30: number; byStatus: { status: string; count: number }[]; byKind: { kind: string; count: number; delivered: number }[]; recent: { kind: string; to: string; status: string; at: Date }[] };
   audit: { event: string; ip: string; agent: string; at: Date }[];
   github: { stars: number; forks: number; openIssues: number; sizeKb: number; releases: { tag: string; published: string; downloads: number; size: number }[]; totalDownloads: number } | null;
@@ -194,7 +234,8 @@ export async function exportRows() {
 }
 
 /** Everything the dashboard shows. Counts only: no amounts, notes or transaction contents are ever read. */
-export async function adminStats(): Promise<AdminStats> {
+export async function adminStats(days = 30): Promise<AdminStats> {
+  const span = [7, 30, 90].includes(days) ? days : 30;
   const now = new Date();
   const since = (days: number) => new Date(now.getTime() - days * DAY);
   const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -217,10 +258,10 @@ export async function adminStats(): Promise<AdminStats> {
     github(),
     prisma.$queryRaw<{ day: Date; count: bigint }[]>`
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'Asia/Kolkata') AS day, count(*)::bigint AS count
-      FROM "User" WHERE "createdAt" > now() - interval '30 days' GROUP BY 1 ORDER BY 1`,
+      FROM "User" WHERE "createdAt" > now() - make_interval(days => ${span}) GROUP BY 1 ORDER BY 1`,
     prisma.$queryRaw<{ day: Date; count: bigint }[]>`
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'Asia/Kolkata') AS day, count(*)::bigint AS count
-      FROM "Transaction" WHERE "createdAt" > now() - interval '30 days' GROUP BY 1 ORDER BY 1`,
+      FROM "Transaction" WHERE "createdAt" > now() - make_interval(days => ${span}) GROUP BY 1 ORDER BY 1`,
     prisma.emailLog.count(),
     prisma.emailLog.count({ where: { createdAt: { gt: since(30) } } }),
     prisma.emailLog.groupBy({ by: ["status"], _count: { _all: true } }),
@@ -240,16 +281,16 @@ export async function adminStats(): Promise<AdminStats> {
   const rows = users.map((u) => ({
     id: u.id, name: u.name, email: u.email, phone: u.phone, birthday: u.dateOfBirth, joined: u.createdAt, verified: !!u.emailVerified, currency: u.currency,
     lastActive: last.get(u.id) ?? null, transactions: tx.get(u.id) ?? 0, accounts: acc.get(u.id) ?? 0, hasPush: push.has(u.id),
-    lastBackupAt: u.lastBackupAt, pendingDeletion: !!u.deletionDueAt,
+    lastBackupAt: u.lastBackupAt, pendingDeletion: !!u.deletionDueAt, deletionDueAt: u.deletionDueAt,
   }));
   const active = (days: number) => rows.filter((r) => r.lastActive && r.lastActive > since(days)).length;
 
   const dayMap = (list: { day: Date; count: bigint }[]) => new Map(list.map((r) => [new Date(r.day).toISOString().slice(0, 10), Number(r.count)]));
   const bySignup = dayMap(signupRows);
   const byActivity = dayMap(activityRows);
-  const signups = Array.from({ length: 30 }, (_, i) => ({ day: istDay(29 - i), count: bySignup.get(istDay(29 - i)) ?? 0 }));
-  const activity = Array.from({ length: 30 }, (_, i) => ({ day: istDay(29 - i), count: byActivity.get(istDay(29 - i)) ?? 0 }));
-  const cumulative = Array.from({ length: 30 }, (_, i) => rows.filter((r) => r.joined.getTime() <= now.getTime() - (29 - i) * DAY).length);
+  const signups = Array.from({ length: span }, (_, i) => ({ day: istDay(span - 1 - i), count: bySignup.get(istDay(span - 1 - i)) ?? 0 }));
+  const activity = Array.from({ length: span }, (_, i) => ({ day: istDay(span - 1 - i), count: byActivity.get(istDay(span - 1 - i)) ?? 0 }));
+  const cumulative = Array.from({ length: span }, (_, i) => rows.filter((r) => r.joined.getTime() <= now.getTime() - (span - 1 - i) * DAY).length);
 
   const age = (b: Date | null) => (b ? Math.floor((now.getTime() - b.getTime()) / (365.25 * DAY)) : null);
   const ageLabel = (a: number | null) => (a === null ? "Not given" : a < 25 ? "18 to 24" : a < 35 ? "25 to 34" : a < 45 ? "35 to 44" : "45 and over");

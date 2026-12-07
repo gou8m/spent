@@ -1,29 +1,27 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { adminLoginAction } from "@/actions/admin";
+import { CodeBoxes } from "./ui/kit";
 
+/** Password plus a code from the authenticator app. The server checks both, plus the private link in the address. */
 export function LoginForm({ secret }: { secret: string }) {
   const [state, action, pending] = useActionState(adminLoginAction, undefined);
+  const [code, setCode] = useState("");
   return (
-    <form action={action} className="mt-8 space-y-4">
+    <form action={action} style={{ display: "grid", gap: 16, marginTop: 28 }}>
       <input type="hidden" name="key" value={secret} />
-      <label className="block">
-        <span className="text-[0.8125rem] font-bold uppercase tracking-wider text-text-secondary">Password</span>
-        <input
-          name="password" type="password" autoComplete="off" autoFocus required
-          className="mt-2 h-14 w-full rounded-2xl border border-border-strong bg-surface px-4 text-base text-text-primary outline-none transition focus:border-accent focus:ring-4 focus:ring-accent-subtle"
-        />
+      <input type="hidden" name="code" value={code} />
+      <label className="ad-field">
+        <span>Password</span>
+        <input name="password" type="password" autoComplete="off" autoFocus required className="ad-input" style={{ height: 48 }} />
       </label>
-      <label className="block">
-        <span className="text-[0.8125rem] font-bold uppercase tracking-wider text-text-secondary">6-digit code</span>
-        <input
-          name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" required placeholder="From your authenticator app"
-          className="mt-2 h-14 w-full rounded-2xl border border-border-strong bg-surface px-4 text-base tracking-[0.3em] text-text-primary outline-none transition placeholder:tracking-normal focus:border-accent focus:ring-4 focus:ring-accent-subtle"
-        />
-      </label>
-      {state?.error && <p role="alert" className="rounded-2xl bg-error-subtle px-4 py-3 text-sm font-semibold text-error">{state.error}</p>}
-      <button type="submit" disabled={pending} className="h-14 w-full rounded-full bg-accent text-base font-bold text-text-on-accent shadow-[0_16px_30px_-14px_var(--accent)] transition hover:bg-accent-hover disabled:opacity-60">
+      <div className="ad-field">
+        <span>6-digit code</span>
+        <CodeBoxes value={code} onChange={setCode} autoFocus={false} />
+      </div>
+      {state?.error && <p role="alert" className="ad-error" style={{ margin: 0 }}>{state.error}</p>}
+      <button type="submit" disabled={pending || code.length !== 6} className="ad-btn primary" style={{ height: 48, marginTop: 4 }}>
         {pending ? "Checking…" : "Sign in"}
       </button>
     </form>

@@ -892,7 +892,7 @@ browser-tested. Everything below is scoped but not yet built.
   transaction on 20+ distinct calendar days in each of the last 6 full
   calendar months — the current, still-in-progress month never counts, so
   this can only newly turn on right after a month rolls over. The app
-  owner's own account (`hellogouthamk@gmail.com`) is verified
+  owner's own account (`the owner's email`) is verified
   unconditionally, bypassing the activity check entirely, matching the
   explicit request that it "gets verified badge straight away." Computed
   live (React `cache()`-wrapped per request, nothing stored), so it can also

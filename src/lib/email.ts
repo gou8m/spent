@@ -1,6 +1,7 @@
 import { Resend } from "resend";
 import { escapeHtml, renderEmailLayout } from "@/lib/email-layout";
 import { newLookEmail } from "@/lib/email-newlook";
+import { adminMessage } from "@/lib/email-admin-message";
 import { addressIsSuppressed, logEmail } from "@/lib/email-log";
 
 /**
@@ -174,4 +175,10 @@ export async function sendNewLookEmail(to: string, name: string) {
   const origin = process.env.NEXT_PUBLIC_APP_URL || "https://spentonline.in";
   const { subject, html, text } = newLookEmail(name, "https://github.com/gou8m/spent/releases/latest/download/spent.apk", `${origin}/email/new-look.png`);
   await send({ from: FROM_WELCOME, to, subject, html, text }, "new look announcement", origin);
+}
+
+/** A message the owner wrote in the dashboard, to one person. Logged like every other email. */
+export async function sendAdminMessage(to: string, name: string, subject: string, body: string) {
+  const { html, text } = adminMessage(subject, body, name);
+  await send({ from: FROM_WELCOME, to, subject, html, text }, `message: ${subject.slice(0, 80)}`, process.env.NEXT_PUBLIC_APP_URL || "https://spentonline.in");
 }

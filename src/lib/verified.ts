@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { cache } from "react";
 import { subMonths, startOfMonth } from "date-fns";
 import { prisma } from "@/lib/db";
 
-const OWNER_EMAIL = "hellogouthamk@gmail.com";
+// The owner's sign-in email, kept only as a SHA-256 hash so the address is not published in this public repository.
+const OWNER_EMAIL_SHA256 = "af0d12527dd40fddf71d1f3d53b58891a70b568b78b464803573c10aa6507609";
 const REQUIRED_ACTIVE_DAYS_PER_MONTH = 20;
 const REQUIRED_CONSECUTIVE_MONTHS = 6;
 
@@ -15,7 +17,7 @@ const REQUIRED_CONSECUTIVE_MONTHS = 6;
  * month rolls over). The app owner's account is verified unconditionally.
  */
 export const isUserVerified = cache(async (userId: string, email: string): Promise<boolean> => {
-  if (email.toLowerCase() === OWNER_EMAIL) return true;
+  if (createHash("sha256").update(email.toLowerCase()).digest("hex") === OWNER_EMAIL_SHA256) return true;
 
   const rangeEnd = startOfMonth(new Date());
   const rangeStart = subMonths(rangeEnd, REQUIRED_CONSECUTIVE_MONTHS);

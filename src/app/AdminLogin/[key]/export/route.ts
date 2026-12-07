@@ -1,5 +1,5 @@
 import { cookies, headers } from "next/headers";
-import ExcelJS from "exceljs";
+import { buildXlsx } from "@/lib/xlsx";
 import { ADMIN_COOKIE, audit, checkAdminCode, exportRows, isAdminKey, verifyAdminSession } from "@/lib/admin";
 import { ipFromHeaders, withinRateLimit } from "@/lib/rate-limit";
 
@@ -29,33 +29,18 @@ export async function POST(req: Request, { params }: { params: Promise<{ key: st
   }
 
   const people = await exportRows();
-  const book = new ExcelJS.Workbook();
-  book.creator = "Spent.";
-  const sheet = book.addWorksheet("People", { views: [{ state: "frozen", ySplit: 1 }] });
-  sheet.columns = [
-    { header: "Name", key: "name", width: 26 },
-    { header: "Email", key: "email", width: 36 },
-    { header: "Phone", key: "phone", width: 18 },
-    { header: "Date of birth", key: "dob", width: 16 },
-    { header: "Joined", key: "joined", width: 16 },
-    { header: "Currency", key: "currency", width: 10 },
-    { header: "Email verified", key: "verified", width: 14 },
-  ];
   const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
-  // Text cells, so a name or phone that starts with "=" or "+" is never run as a formula.
-  for (const p of people) sheet.addRow({ name: p.name, email: p.email, phone: p.phone ?? "", dob: day(p.dateOfBirth), joined: day(p.createdAt), currency: p.currency, verified: p.emailVerified ? "Yes" : "No" });
-  sheet.getColumn("phone").numFmt = "@";
-  const head = sheet.getRow(1);
-  head.height = 24;
-  head.eachCell((c) => {
-    c.font = { bold: true, color: { argb: "FFFFFFFF" } };
-    c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2654F0" } };
-    c.alignment = { vertical: "middle" };
-  });
-  sheet.autoFilter = { from: "A1", to: "G1" };
+  const file = buildXlsx(
+    "People",
+    [
+      { header: "Name", width: 26 }, { header: "Email", width: 36 }, { header: "Phone", width: 18 }, { header: "Date of birth", width: 16 },
+      { header: "Joined", width: 16 }, { header: "Currency", width: 10 }, { header: "Email verified", width: 14 },
+    ],
+    people.map((p) => [p.name, p.email, p.phone ?? "", day(p.dateOfBirth), day(p.createdAt), p.currency, p.emailVerified ? "Yes" : "No"]),
+  );
 
   await audit(`downloaded the list (${people.length} people)`, ip, agent);
-  const buffer = Buffer.from(await book.xlsx.writeBuffer());
+  const buffer = Buffer.from(file);
   return new Response(buffer, {
     headers: {
       "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
