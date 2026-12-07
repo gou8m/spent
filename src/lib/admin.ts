@@ -258,10 +258,10 @@ export async function adminStats(days = 30): Promise<AdminStats> {
     github(),
     prisma.$queryRaw<{ day: Date; count: bigint }[]>`
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'Asia/Kolkata') AS day, count(*)::bigint AS count
-      FROM "User" WHERE "createdAt" > now() - make_interval(days => ${span}) GROUP BY 1 ORDER BY 1`,
+      FROM "User" WHERE "createdAt" > now() - make_interval(days => ${span}::int) GROUP BY 1 ORDER BY 1`,
     prisma.$queryRaw<{ day: Date; count: bigint }[]>`
       SELECT date_trunc('day', "createdAt" AT TIME ZONE 'Asia/Kolkata') AS day, count(*)::bigint AS count
-      FROM "Transaction" WHERE "createdAt" > now() - make_interval(days => ${span}) GROUP BY 1 ORDER BY 1`,
+      FROM "Transaction" WHERE "createdAt" > now() - make_interval(days => ${span}::int) GROUP BY 1 ORDER BY 1`,
     prisma.emailLog.count(),
     prisma.emailLog.count({ where: { createdAt: { gt: since(30) } } }),
     prisma.emailLog.groupBy({ by: ["status"], _count: { _all: true } }),
