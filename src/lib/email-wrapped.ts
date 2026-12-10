@@ -12,9 +12,10 @@ export function wrappedEmail(name: string, url: string, imageUrl: string, ready:
   const subject = ready ? `${first}, your 2026 is wrapped` : `${first}, a new year is here`;
   const heading = ready ? `${safe}, your 2026<br>is wrapped.` : `Not enough entries<br>for your Wrapped.`;
   const line = ready
-    ? "A year of money, written down by you. Come and see where it went, with music."
+    ? "A year of money, written down by you. It is waiting in the Spent app, with music."
     : `No worries, ${safe}. A new year is here, so start new with Spent.`;
-  const button = ready ? "Watch my Wrapped" : "Start the new year";
+  const getApp = "No app yet, or an older one? The button takes you to spentonline.in to get it.";
+  const button = ready ? "Watch in the app" : "Open Spent";
 
   const rows = ready
     ? [["Where your money went", "Your top categories, and the month that cost the most."], ["Your favourite place", "The one that knows your order by now."], ["Your money personality", "What a year of your habits says about you."]]
@@ -36,7 +37,8 @@ ${rows.map(([t, d], i) => `<tr><td style="padding:17px 0;${i ? "border-top:1px s
 <div style="font-size:11.5px;font-weight:700;letter-spacing:2.4px;color:#8CA6FF">SPENT WRAPPED</div>
 <h1 style="margin:12px 0 0;font-size:${ready ? 36 : 30}px;line-height:1.15;letter-spacing:-1.2px;font-weight:800;color:#ffffff">${heading}</h1>
 <p style="margin:16px auto 0;max-width:400px;font-size:16px;line-height:1.6;color:#B9BFD8">${line}</p>
-<a href="${link}" style="display:inline-block;margin-top:26px;height:54px;line-height:54px;padding:0 36px;border-radius:99px;background:#ffffff;color:#101320;font-size:16px;font-weight:700;text-decoration:none">&#9654;&nbsp; ${button}</a>
+<a href="${link}" style="display:inline-block;margin-top:26px;height:54px;line-height:54px;padding:0 36px;border-radius:99px;background:#ffffff;color:#101320;font-size:16px;font-weight:700;text-decoration:none">${ready ? "&#9654;&nbsp; " : ""}${button}</a>
+<p style="margin:16px auto 0;max-width:340px;font-size:12.5px;line-height:1.55;color:#8D94B3">${getApp}</p>
 </div></div>
 ${details}
 <div style="margin-top:14px;border-radius:28px;padding:30px 26px;text-align:center;background:#E9EEFF">
@@ -46,7 +48,7 @@ ${details}
 </div></div></body></html>`;
 
   const text = ready
-    ? `${first}, your 2026 is wrapped.\n\nA year of money, written down by you. Watch it here:\n${url}\n\nHappy New Year.\nFrom all of us at Spent.`
-    : `${first}, there were not enough entries for your Wrapped this year.\n\nNo worries. A new year is here, so start new with Spent.\n${url}\n\nHappy New Year.\nFrom all of us at Spent.`;
+    ? `${first}, your 2026 is wrapped.\n\nA year of money, written down by you. Watch it in the Spent app:\n${url}\n\n${getApp}\n\nHappy New Year.\nFrom all of us at Spent.`
+    : `${first}, there were not enough entries for your Wrapped this year.\n\nNo worries. A new year is here, so start new with Spent.\n${url}\n\n${getApp}\n\nHappy New Year.\nFrom all of us at Spent.`;
   return { subject, html, text };
 }

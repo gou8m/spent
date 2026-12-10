@@ -35,8 +35,8 @@ android {
         applicationId = "in.spentonline.app"
         minSdk = 31
         targetSdk = 36
-        versionCode = 109
-        versionName = "4.2.1"
+        versionCode = 110
+        versionName = "4.3.0"
         vectorDrawables.useSupportLibrary = true
         buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"$googleWebClientId\"")
     }

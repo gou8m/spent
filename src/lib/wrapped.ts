@@ -1,5 +1,3 @@
-import { SignJWT, jwtVerify } from "jose";
-
 /**
  * Spent Wrapped: a person's year, worked out from their own entries. This file is pure (no database), so every figure
  * can be tested. "Spent" matches the app: completed expenses in the person's own currency.
@@ -192,25 +190,8 @@ export function computeWrapped(input: { name: string; currency: string; txs: Wra
   };
 }
 
-/* ---------- the private link ---------- */
-function secret() {
-  const value = process.env.AUTH_SECRET;
-  if (!value) throw new Error("AUTH_SECRET is not set");
-  return new TextEncoder().encode(value);
-}
-
-/** A signed pass that opens only this person's Wrapped for this year, and stops working when Wrapped closes. */
-export async function signWrappedToken(userId: string): Promise<string> {
-  return new SignJWT({ typ: "wrapped", y: WRAPPED_YEAR }).setProtectedHeader({ alg: "HS256" }).setSubject(userId).setExpirationTime(Math.floor(WRAPPED_UNTIL.getTime() / 1000)).sign(secret());
-}
-
-export async function readWrappedToken(token: string, now = new Date()): Promise<string | null> {
-  try {
-    const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"], currentDate: now });
-    return payload.typ === "wrapped" && payload.y === WRAPPED_YEAR && typeof payload.sub === "string" ? payload.sub : null;
-  } catch {
-    return null;
-  }
-}
-
-export const wrappedUrl = (token: string) => `${process.env.NEXT_PUBLIC_APP_URL || "https://spentonline.in"}/wrapped/${token}`;
+/**
+ * The link in the email. On a phone with the app it opens Wrapped inside it; anywhere else the website sends it to
+ * the home page, where the app can be downloaded. It carries nothing about the person: the app uses their sign-in.
+ */
+export const WRAPPED_LINK = "https://www.spentonline.in/wrapped";

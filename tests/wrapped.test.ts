@@ -1,6 +1,5 @@
-import { beforeAll, describe, expect, it } from "vitest";
-import { computeWrapped, readWrappedToken, signWrappedToken, wrappedOpen, type WrappedTx } from "@/lib/wrapped";
-import { renderWrapped } from "@/lib/wrapped-page";
+import { describe, expect, it } from "vitest";
+import { computeWrapped, wrappedOpen, WRAPPED_LINK, type WrappedTx } from "@/lib/wrapped";
 import { wrappedEmail } from "@/lib/email-wrapped";
 
 const now = new Date("2026-12-30T09:00:00+05:30");
@@ -10,8 +9,6 @@ const tx = (over: Partial<WrappedTx> & { day: string }): WrappedTx => ({
 });
 const days = (n: number) => Array.from({ length: n }, (_, i) => tx({ day: `2026-03-${String(i + 1).padStart(2, "0")}` }));
 const make = (txs: WrappedTx[], name = "Alex Kumar") => computeWrapped({ name, currency: "INR", txs, goals: [], now });
-
-beforeAll(() => { process.env.AUTH_SECRET = "test-secret-for-wrapped"; });
 
 describe("wrapped figures", () => {
   it("needs ten entries", () => {
@@ -34,13 +31,7 @@ describe("wrapped figures", () => {
   });
 });
 
-describe("wrapped link", () => {
-  it("opens for its owner and closes after January", async () => {
-    const token = await signWrappedToken("user-1");
-    expect(await readWrappedToken(token, now)).toBe("user-1");
-    expect(await readWrappedToken(token, new Date("2027-02-02T00:00:00+05:30"))).toBeNull();
-    expect(await readWrappedToken(token + "x", now)).toBeNull();
-  });
+describe("wrapped dates", () => {
   it("is open from 30 December to 31 January", () => {
     expect(wrappedOpen(new Date("2026-12-29T23:59:00+05:30"))).toBe(false);
     expect(wrappedOpen(now)).toBe(true);
@@ -48,22 +39,18 @@ describe("wrapped link", () => {
   });
 });
 
-describe("wrapped page and email", () => {
-  it("shows the story with ten entries, and the not-enough screen with fewer", () => {
-    expect(renderWrapped(make(days(10)))).toContain('id="s8"');
-    const short = renderWrapped(make(days(3)));
-    expect(short).toContain("Not enough entries");
-    expect(short).toContain("start new with Spent");
-    expect(short).not.toContain('id="s8"');
+describe("wrapped email", () => {
+  it("sends people to the app, and says where to get it", () => {
+    const mail = wrappedEmail("Alex", WRAPPED_LINK, "i", true);
+    expect(mail.subject).toBe("Alex, your 2026 is wrapped");
+    expect(mail.html).toContain('href="https://www.spentonline.in/wrapped"');
+    expect(mail.html).toContain("Watch in the app");
+    expect(mail.text).toContain("spentonline.in to get it");
   });
-  it("never lets typed text become markup", () => {
-    const bad = '<img src=x onerror=alert(1)></script>';
-    const html = renderWrapped(make(days(10).map((t) => ({ ...t, title: bad, category: bad })), bad));
-    expect(html).not.toContain("<img src=x");
-    expect(wrappedEmail(bad, "https://x.test/w", "https://x.test/i.gif", true).html).not.toContain("<img src=x");
+  it("is different for someone without a Wrapped", () => {
+    expect(wrappedEmail("Alex", WRAPPED_LINK, "i", false).html).toContain("Not enough entries");
   });
-  it("sends a different email to someone without a Wrapped", () => {
-    expect(wrappedEmail("Alex", "u", "i", true).subject).toBe("Alex, your 2026 is wrapped");
-    expect(wrappedEmail("Alex", "u", "i", false).html).toContain("Not enough entries");
+  it("never lets a typed name become markup", () => {
+    expect(wrappedEmail("<img/src=x>", WRAPPED_LINK, "i", true).html).not.toContain("<img/src=x");
   });
 });

@@ -163,6 +163,8 @@ private fun Root(container: AppContainer, onUnlock: () -> Unit) {
             }
         }
         if (locked && signedIn) LockScreen(onUnlock)
+        val wrappedLink by app.spent.platform.AuthLinks.wrapped.collectAsStateWithLifecycle()
+        if (wrappedLink && signedIn && !locked) app.spent.ui.wrapped.WrappedViewer(container) { app.spent.platform.AuthLinks.closeWrapped() }
         app.spent.ui.screens.SplashOverlay()
     }
 }

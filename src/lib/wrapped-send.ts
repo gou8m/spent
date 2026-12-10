@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { sendWrappedEmail } from "@/lib/email";
-import { signWrappedToken, wrappedUrl, WRAPPED_FROM, WRAPPED_MIN_ENTRIES, WRAPPED_YEAR } from "@/lib/wrapped";
+import { WRAPPED_FROM, WRAPPED_LINK, WRAPPED_MIN_ENTRIES, WRAPPED_YEAR } from "@/lib/wrapped";
 import { countEntries } from "@/lib/wrapped-data";
 
 /**
@@ -28,7 +28,7 @@ export async function sendWrappedMails(now = new Date()): Promise<{ sent: number
   for (const user of users.filter((u) => !already.has(u.email.toLowerCase())).slice(0, PER_RUN)) {
     try {
       const ready = (await countEntries(user.id)) >= WRAPPED_MIN_ENTRIES;
-      await sendWrappedEmail(user.email, user.name, wrappedUrl(await signWrappedToken(user.id)), ready, WRAPPED_MAIL_KIND);
+      await sendWrappedEmail(user.email, user.name, WRAPPED_LINK, ready, WRAPPED_MAIL_KIND);
       sent++;
     } catch (err) {
       failed++;

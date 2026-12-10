@@ -1,5 +1,8 @@
 package app.spent.ui.screens
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import app.spent.data.safeToSpend
 import app.spent.ui.components.FitText
 import app.spent.ui.components.card
@@ -89,7 +92,10 @@ fun HomeScreen(
     onAddTransaction: () -> Unit = {},
 ) {
     val c = Spent.colors
-    LaunchedEffect(Unit) { container.repo.dashboard.start() }
+    LaunchedEffect(Unit) { container.repo.dashboard.start(); container.repo.wrapped.start() }
+    val wrapped by container.repo.wrapped.state.collectAsStateWithLifecycle()
+    val wrappedHidden by container.prefs.wrappedHidden.collectAsStateWithLifecycle()
+    var watching by rememberSaveable { mutableStateOf(false) }
     val state by container.repo.dashboard.state.collectAsStateWithLifecycle()
     val data = state.data
     val user = bootstrapData(container)?.user
@@ -118,6 +124,17 @@ fun HomeScreen(
                     SquareIconButton("menu", "Menu", onOpenMenu)
                 }
                 Text(greeting(user?.name), color = c.textPrimary, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = 12.dp))
+            }
+        }
+
+        wrapped.data?.takeIf { it.show && it.year != wrappedHidden }?.let { card ->
+            item(key = "wrapped") {
+                WrappedHomeCard(
+                    card,
+                    onOpen = { watching = true },
+                    onDismiss = { container.prefs.hideWrapped(card.year) },
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                )
             }
         }
 
@@ -211,6 +228,7 @@ fun HomeScreen(
             item(key = "budgets") { BudgetsCard(data, currency, onOpenBudgets) }
         }
     }
+    if (watching) app.spent.ui.wrapped.WrappedViewer(container) { watching = false }
 }
 
 private fun greeting(name: String?): String {

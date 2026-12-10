@@ -22,6 +22,16 @@ class Prefs(context: Context) {
         store.edit().putBoolean("checklistDismissed", true).apply()
     }
 
+    private val _wrappedHidden = MutableStateFlow(store.getInt("wrappedHidden", 0))
+
+    /** The year whose Wrapped card was closed on Home, so next year's shows again. */
+    val wrappedHidden: StateFlow<Int> = _wrappedHidden
+
+    fun hideWrapped(year: Int) {
+        _wrappedHidden.value = year
+        store.edit().putInt("wrappedHidden", year).apply()
+    }
+
     fun setTheme(mode: String) {
         _theme.value = mode
         store.edit().putString("theme", mode).apply()

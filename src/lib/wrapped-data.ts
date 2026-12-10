@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/db";
 import { isOwnerEmail } from "@/lib/verified";
-import { computeWrapped, signWrappedToken, wrappedOpen, wrappedUrl, WRAPPED_MIN_ENTRIES, WRAPPED_YEAR, type WrappedData } from "@/lib/wrapped";
+import { computeWrapped, wrappedOpen, WRAPPED_MIN_ENTRIES, WRAPPED_YEAR, type WrappedData } from "@/lib/wrapped";
 
 /** The year in India's time, as the database stores moments. */
 const range = {
@@ -32,16 +32,22 @@ export async function loadWrapped(userId: string, now = new Date()): Promise<{ e
 /** Wrapped is open to everyone from 30 December to 31 January; the owner can see it any time before, to try it. */
 export const canSeeWrapped = (email: string, now = new Date()) => wrappedOpen(now) || isOwnerEmail(email);
 
+/** The person's year as plain figures; the app draws the screens itself. */
+export async function wrappedStory(userId: string, now = new Date()): Promise<{ story: WrappedData | null }> {
+  const found = await loadWrapped(userId, now);
+  return { story: found && canSeeWrapped(found.email, now) ? found.data : null };
+}
+
 export const countEntries = (userId: string) => prisma.transaction.count({ where: { userId, status: "COMPLETED", date: range } });
 
 /**
- * What the app's Home screen asks: show the card or not, and where it leads. Everyone gets the card; `ready` is false
- * for someone with too few entries, whose link opens the "start fresh" screen instead of a story.
+ * What the app's Home screen asks: show the card or not. Everyone gets the card; `ready` is false for someone with
+ * too few entries, who sees the "start fresh" screens instead of a story.
  */
-export async function wrappedCard(userId: string, now = new Date()): Promise<{ show: boolean; ready: boolean; url: string | null; year: number }> {
-  const hidden = { show: false, ready: false, url: null, year: WRAPPED_YEAR };
+export async function wrappedCard(userId: string, now = new Date()): Promise<{ show: boolean; ready: boolean; year: number }> {
+  const hidden = { show: false, ready: false, year: WRAPPED_YEAR };
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, deletionDueAt: true } });
   if (!user || user.deletionDueAt || !canSeeWrapped(user.email, now)) return hidden;
   const ready = (await countEntries(userId)) >= WRAPPED_MIN_ENTRIES;
-  return { show: true, ready, url: wrappedUrl(await signWrappedToken(userId)), year: WRAPPED_YEAR };
+  return { show: true, ready, year: WRAPPED_YEAR };
 }

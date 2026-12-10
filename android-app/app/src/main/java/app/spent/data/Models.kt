@@ -347,6 +347,10 @@ data class TrendMonth(val month: String, val income: Long = 0, val expense: Long
 @Serializable
 data class OtherBalance(val currency: String = "", val total: Long = 0)
 
+/** The year-end card on Home: whether to show it, and whether this person has a Wrapped. */
+@Serializable
+data class WrappedCard(val show: Boolean = false, val ready: Boolean = false, val year: Int = 2026)
+
 @Serializable
 data class Checklist(
     val createdAccount: Boolean = true,

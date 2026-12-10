@@ -35,11 +35,24 @@
                 <data android:host="spentonline.in" />
                 <data android:pathPrefix="/reset-password" />
                 <data android:pathPrefix="/verify-email" />
+                <!-- The "your year is wrapped" email. -->
+                <data android:path="/wrapped" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
         </activity>
+
+        <!-- Lets the share sheet read a picture the person is sharing (their Wrapped summary). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
 
         <!-- Push notifications. Nothing is registered with Google until someone signed in allows alerts. -->
         <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />

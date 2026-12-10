@@ -9,7 +9,7 @@ import { getMaintenance } from "@/lib/admin-settings";
  * API answers every request with the owner's message (a 503, which the app shows without signing anyone out).
  * The legal pages, the pages email links open and the dashboard itself always stay open.
  */
-const OPEN_PATHS = ["/AdminLogin", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/reset-password", "/downloads", "/wrapped"];
+const OPEN_PATHS = ["/AdminLogin", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/reset-password", "/downloads"];
 const ALWAYS_OPEN = ["/AdminLogin", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/reset-password"];
 const under = (pathname: string, list: string[]) => list.some((p) => pathname === p || pathname.startsWith(p + "/"));
 

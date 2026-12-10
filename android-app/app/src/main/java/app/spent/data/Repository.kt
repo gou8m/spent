@@ -66,6 +66,10 @@ class Repository(
     val goals = remote("goals", ListSerializer(Goal.serializer())) { q("goals", ListSerializer(Goal.serializer())) }
     val recurring = remote("recurring", RecurringResponse.serializer()) { q("recurring", RecurringResponse.serializer()) }
     val loans = remote("loans", LoansResponse.serializer()) { q("loans", LoansResponse.serializer()) }
+    val wrapped = remote("wrapped", WrappedCard.serializer()) { q("wrapped", WrappedCard.serializer()) }
+
+    /** The year's figures for the Wrapped screens, asked for fresh each time they are opened. */
+    suspend fun wrappedStory(): WrappedStory? = q("wrappedStory", WrappedStoryResponse.serializer()).story
 
     private val reportValues = HashMap<String, RemoteValue<Reports>>()
 
@@ -86,7 +90,7 @@ class Repository(
         }
     }
 
-    private val all: List<RemoteValue<*>> get() = listOf(bootstrap, dashboard, accounts, categories, budgets, goals, recurring, loans)
+    private val all: List<RemoteValue<*>> get() = listOf(bootstrap, dashboard, accounts, categories, budgets, goals, recurring, loans, wrapped)
 
     private val _tick = kotlinx.coroutines.flow.MutableStateFlow(0)
 

@@ -17,7 +17,7 @@ import { getCalendarAgenda, getCalendarMonth } from "@/lib/data/calendar";
 import { getParties, getPartyThread } from "@/lib/data/parties";
 import { getGroup, getGroups } from "@/lib/data/split";
 import { getLoanRates } from "@/lib/data/loan-rates";
-import { wrappedCard } from "@/lib/wrapped-data";
+import { wrappedCard, wrappedStory } from "@/lib/wrapped-data";
 import { getTransactions, getTransactionTotals, type TransactionFilters } from "@/lib/data/transactions";
 import {
   getAccountAnalysis,
@@ -122,6 +122,7 @@ async function bootstrap(userId: string) {
 export const QUERIES: Record<string, Query> = {
   // The Home card: whether Wrapped is showing, and this person's private link to it.
   wrapped: (userId) => wrappedCard(userId),
+  wrappedStory: (userId) => wrappedStory(userId),
   bootstrap: (userId) => bootstrap(userId),
   me: async (userId) => {
     const user = await loadUser(userId);
