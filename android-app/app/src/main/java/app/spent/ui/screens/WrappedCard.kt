@@ -41,10 +41,12 @@ fun WrappedHomeCard(card: WrappedCard, onOpen: () -> Unit, onDismiss: () -> Unit
     val shape = RoundedCornerShape(26.dp)
     val title = if (card.ready) "Your ${card.year} is wrapped" else "A new year is here"
     val line = if (card.ready) "See where your year went." else "Start ${card.year + 1} fresh with Spent."
+    // this year's colours
+    val (base, topCorner, bottomCorner) = app.spent.ui.wrapped.cardColours(card.year)
     Box(
-        modifier.fillMaxWidth().clip(shape).background(Color(0xFF0B0E1C)).drawBehind {
-            drawRect(Brush.radialGradient(listOf(Color(0xFF6B35C9), Color.Transparent), center = Offset(size.width, 0f), radius = size.width * 0.62f))
-            drawRect(Brush.radialGradient(listOf(Color(0xFF2654F0), Color.Transparent), center = Offset(0f, size.height * 1.1f), radius = size.width * 0.66f))
+        modifier.fillMaxWidth().clip(shape).background(base).drawBehind {
+            drawRect(Brush.radialGradient(listOf(topCorner, Color.Transparent), center = Offset(size.width, 0f), radius = size.width * 0.62f))
+            drawRect(Brush.radialGradient(listOf(bottomCorner, Color.Transparent), center = Offset(0f, size.height * 1.1f), radius = size.width * 0.66f))
         }.pressable(onOpen, scaleTo = 0.985f),
     ) {
         // The big outlined year behind the words: decoration only.

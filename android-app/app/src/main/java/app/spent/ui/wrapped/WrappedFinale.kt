@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -223,13 +224,14 @@ internal fun ShareScreen(s: WrappedStory, clock: Clock, onReplay: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val stats = remember(s) { posterStats(s) }
+    val theme = themeFor(s.year)
     Sheet {
         Words("That was your ${s.year}.", 33, modifier = Modifier.fillMaxWidth().up(clock), spacing = -1.2f, line = 1.1f, align = TextAlign.Center)
         val card = RoundedCornerShape(30.dp)
         Column(
-            Modifier.padding(top = 14.dp).fillMaxWidth().pop(clock, 0.3f).clip(card).background(Color(0xFF12172F))
-                .background(Brush.radialGradient(listOf(Color(0xFF2654F0), Color(0x002654F0)), center = Offset(Float.POSITIVE_INFINITY, 0f), radius = 330f * LocalContext.current.resources.displayMetrics.density))
-                .background(Brush.radialGradient(listOf(Color(0xBB7B3DF0), Color(0x007B3DF0)), center = Offset(0f, Float.POSITIVE_INFINITY), radius = 230f * LocalContext.current.resources.displayMetrics.density))
+            Modifier.padding(top = 14.dp).fillMaxWidth().pop(clock, 0.3f).clip(card).background(if (theme.isFirst) Color(0xFF12172F) else theme.base)
+                .background(Brush.radialGradient(listOf(if (theme.isFirst) Color(0xFF2654F0) else theme.corner, Color.Transparent), center = Offset(Float.POSITIVE_INFINITY, 0f), radius = 330f * LocalContext.current.resources.displayMetrics.density))
+                .background(Brush.radialGradient(listOf((if (theme.isFirst) Color(0xFF7B3DF0) else theme.glow).copy(alpha = if (theme.light) 0.25f else 0.6f), Color.Transparent), center = Offset(0f, Float.POSITIVE_INFINITY), radius = 230f * LocalContext.current.resources.displayMetrics.density))
                 .border(1.dp, Color.White.copy(alpha = 0.13f), card).padding(22.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -284,15 +286,16 @@ internal fun ShareScreen(s: WrappedStory, clock: Clock, onReplay: () -> Unit) {
 internal fun posterImage(context: Context, s: WrappedStory, hide: Boolean): Bitmap {
     val bitmap = Bitmap.createBitmap(1080, 1350, Bitmap.Config.ARGB_8888)
     val c = android.graphics.Canvas(bitmap)
-    c.drawColor(0xFF12172F.toInt())
+    val theme = themeFor(s.year)
+    c.drawColor(if (theme.isFirst) 0xFF12172F.toInt() else theme.base.toArgb())
     val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     fun glow(x: Float, y: Float, r: Float, colour: Int) {
         paint.shader = RadialGradient(x, y, r, colour, colour and 0x00FFFFFF, Shader.TileMode.CLAMP)
         c.drawRect(0f, 0f, 1080f, 1350f, paint)
         paint.shader = null
     }
-    glow(1080f, 0f, 900f, 0xF22654F0.toInt())
-    glow(0f, 1350f, 800f, 0xE67B3DF0.toInt())
+    glow(1080f, 0f, 900f, if (theme.isFirst) 0xF22654F0.toInt() else theme.corner.toArgb())
+    glow(0f, 1350f, 800f, if (theme.isFirst) 0xE67B3DF0.toInt() else theme.glow.copy(alpha = if (theme.light) 0.25f else 0.55f).toArgb())
     val heavy = runCatching { ResourcesCompat.getFont(context, R.font.inter_800) }.getOrNull() ?: Typeface.DEFAULT_BOLD
     val semi = runCatching { ResourcesCompat.getFont(context, R.font.inter_600) }.getOrNull() ?: Typeface.DEFAULT
     fun write(text: String, x: Float, y: Float, size: Float, face: Typeface, alpha: Float = 1f, width: Float = 920f, align: Paint.Align = Paint.Align.LEFT) {

@@ -120,8 +120,9 @@ internal fun Sheet(centred: Boolean = false, content: @Composable ColumnScope.()
 /* ---------- 1. opening ---------- */
 @Composable
 private fun Intro(s: WrappedStory, clock: Clock) {
+    val theme = themeFor(s.year)
     Box(Modifier.fillMaxSize()) {
-        YearStack(s.year, clock)
+        if (theme.isFirst) YearStack(s.year, clock) else ThemeYear(theme, s.year, clock)
         Sheet(centred = true) {
             Spacer(Modifier.weight(1f))
             // the dot drops in and then breathes
@@ -133,12 +134,12 @@ private fun Intro(s: WrappedStory, clock: Clock) {
             ) {
                 val beat = (1f - cos(max(0f, clock() - 2.2f) * PI.toFloat())) / 2f
                 val reach = size.width * (1.7f + 0.8f * beat)
-                drawCircle(Brush.radialGradient(listOf(Color(0xAA7C9BFF), Color(0x007C9BFF)), center, reach), reach)
-                drawCircle(Color(0xFF7C9BFF))
+                drawCircle(Brush.radialGradient(listOf(theme.accent.copy(alpha = 0.67f), theme.accent.copy(alpha = 0f)), center, reach), reach)
+                drawCircle(theme.accent)
             }
-            Words("${s.firstName}, your year\nis wrapped.", 40, modifier = Modifier.padding(top = 26.dp).up(clock, 1.4f), spacing = -1.6f, line = 1.06f, align = TextAlign.Center)
-            Soft("A year of money, written down by you.", clock, 1.65f, Modifier.padding(top = 14.dp), align = TextAlign.Center)
-            Words("Tap to begin", 13, REGULAR, Modifier.padding(top = 24.dp).fadeIn(clock, 2.6f, 0.75f))
+            Words("${s.firstName}, your year\nis wrapped.", 40, modifier = Modifier.padding(top = 26.dp).up(clock, 1.4f), color = theme.ink, spacing = -1.6f, line = 1.06f, align = TextAlign.Center)
+            Words("A year of money, written down by you.", 16, REGULAR, Modifier.padding(top = 14.dp).up(clock, 1.65f), color = theme.ink.copy(alpha = 0.85f), align = TextAlign.Center)
+            Words("Tap to begin", 13, REGULAR, Modifier.padding(top = 24.dp).fadeIn(clock, 2.6f, 0.75f), color = theme.ink)
         }
     }
 }

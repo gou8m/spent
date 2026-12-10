@@ -91,6 +91,7 @@ internal fun scenesFor(s: WrappedStory): List<Scene> =
 @Composable
 internal fun WrappedPlayer(story: WrappedStory, onClose: () -> Unit, startAt: Int = 0, stillAt: Float? = null) {
     val scenes = remember(story) { scenesFor(story) }
+    val theme = remember(story.year) { themeFor(story.year) }
     var index by remember { mutableIntStateOf(startAt.coerceIn(0, scenes.lastIndex)) }
     var run by remember { mutableIntStateOf(0) } // goes up on "Watch again", to restart the music
     val progress = remember { mutableFloatStateOf(0f) }
@@ -118,7 +119,7 @@ internal fun WrappedPlayer(story: WrappedStory, onClose: () -> Unit, startAt: In
     BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xFF05060A))) {
         // The colours of the current screen, over the whole display (behind the status bar too).
         AnimatedContent(scenes[index], transitionSpec = { fadeIn(tween(550)) togetherWith fadeOut(tween(550)) }, label = "sky") { scene ->
-            Canvas(Modifier.fillMaxSize().clipToBounds()) { sceneBackground(scene) }
+            Canvas(Modifier.fillMaxSize().clipToBounds()) { if (theme.isFirst) sceneBackground(scene) else themeBackground(theme, scene) }
         }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.Center) {
             val perUnit = min(constraints.maxWidth / 390f, constraints.maxHeight / 844f)
@@ -163,6 +164,8 @@ internal fun WrappedPlayer(story: WrappedStory, onClose: () -> Unit, startAt: In
                             }
                         }
                         Box(Modifier.fillMaxSize()) {
+                            // this year's decorations: bold on the opening and the New Year, faint behind the figures
+                            ThemeArt(theme, { time.floatValue }, if (scene == Scene.INTRO) 1f else if (scene == Scene.NEW_YEAR || scene == Scene.SHORT) 0.55f else 0.2f)
                             SceneContent(
                                 scene,
                                 story,
@@ -172,25 +175,27 @@ internal fun WrappedPlayer(story: WrappedStory, onClose: () -> Unit, startAt: In
                         }
                     }
 
+                    // dark on the one light opening screen, white everywhere else
+                    val top = if (theme.light && scenes[index] == Scene.INTRO) theme.ink else Color.White
                     // how far along, one bar per screen
                     Canvas(Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp).fillMaxWidth().height(3.dp)) {
                         val gap = 4.dp.toPx()
                         val each = (size.width - gap * (scenes.size - 1)) / scenes.size
                         scenes.indices.forEach { n ->
                             val x = n * (each + gap)
-                            drawRoundRect(Color.White.copy(alpha = 0.22f), Offset(x, 0f), Size(each, size.height), CornerRadius(size.height))
+                            drawRoundRect(top.copy(alpha = 0.22f), Offset(x, 0f), Size(each, size.height), CornerRadius(size.height))
                             val done = if (n < index || (n == index && n == scenes.lastIndex)) 1f else if (n == index) progress.floatValue else 0f
-                            if (done > 0f) drawRoundRect(Color.White, Offset(x, 0f), Size(each * done, size.height), CornerRadius(size.height))
+                            if (done > 0f) drawRoundRect(top, Offset(x, 0f), Size(each * done, size.height), CornerRadius(size.height))
                         }
                     }
                     Row(Modifier.padding(start = 18.dp, end = 12.dp, top = 28.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Words("Spent.", 17, spacing = -0.6f)
-                            Words("Wrapped ${story.year}", 12, SEMI, color = Color.White.copy(alpha = 0.65f))
+                            Words("Spent.", 17, spacing = -0.6f, color = top)
+                            Words("Wrapped ${story.year}", 12, SEMI, color = top.copy(alpha = 0.65f))
                         }
-                        Tool(if (muted) "volume-x" else "volume-2", if (muted) "Sound on" else "Sound off") { muted = !muted }
-                        Tool(if (paused) "play" else "pause", if (paused) "Play" else "Pause") { paused = !paused }
-                        Tool("x", "Close", onClose)
+                        Tool(if (muted) "volume-x" else "volume-2", if (muted) "Sound on" else "Sound off", top) { muted = !muted }
+                        Tool(if (paused) "play" else "pause", if (paused) "Play" else "Pause", top) { paused = !paused }
+                        Tool("x", "Close", top, onClose)
                     }
                 }
             }
@@ -199,9 +204,9 @@ internal fun WrappedPlayer(story: WrappedStory, onClose: () -> Unit, startAt: In
 }
 
 @Composable
-private fun Tool(icon: String, label: String, onClick: () -> Unit) {
-    Box(Modifier.spoken(label).size(34.dp).pressable(onClick, scaleTo = 0.88f).clip(CircleShape).background(Color.White.copy(alpha = 0.11f)), contentAlignment = Alignment.Center) {
-        LucideIcon(icon, size = 16.dp, tint = Color.White, strokeWidth = 2.3f)
+private fun Tool(icon: String, label: String, ink: Color, onClick: () -> Unit) {
+    Box(Modifier.spoken(label).size(34.dp).pressable(onClick, scaleTo = 0.88f).clip(CircleShape).background(ink.copy(alpha = 0.11f)), contentAlignment = Alignment.Center) {
+        LucideIcon(icon, size = 16.dp, tint = ink, strokeWidth = 2.3f)
     }
 }
 
