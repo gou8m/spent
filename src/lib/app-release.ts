@@ -9,13 +9,13 @@
 export const ANDROID_PACKAGE_ID = "in.spentonline.app";
 
 export const ANDROID_RELEASE = {
-  versionName: "4.2.1",
-  versionCode: 109,
+  versionName: "4.3.0",
+  versionCode: 110,
   /** Always the same file name (spent.apk), so a newer download simply replaces the older one. Served
    * from the latest GitHub Release, which also gives download counts; set ANDROID_APK_URL to host it
    * elsewhere. */
   apkUrl: process.env.ANDROID_APK_URL || "https://github.com/gou8m/spent/releases/latest/download/spent.apk",
-  notes: ["A new look, backup to your own Google Drive, a 30-day hold before an account is deleted, and a safe-to-spend figure on Home"],
+  notes: ["Spent Wrapped: your year in money, with music, from 30 December"],
 };
 
 /** Positive when `a` is newer than `b` (plain x.y.z numbers; missing parts count as 0). */
