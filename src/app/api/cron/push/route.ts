@@ -3,6 +3,7 @@ import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/db";
 import { pushConfigured } from "@/lib/fcm";
 import { pushForUser } from "@/lib/push";
+import { sendWrappedMails } from "@/lib/wrapped-send";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -11,6 +12,7 @@ const AT_ONCE = 5;
 
 /**
  * Runs once each morning (see vercel.json, about 8:00 in India) and pushes the day's reminders to phones.
+ * From 30 December it also sends the Wrapped email, by itself.
  * Vercel calls it with `Authorization: Bearer $CRON_SECRET`; without that secret set, it refuses.
  */
 export async function GET(request: Request) {
@@ -20,7 +22,12 @@ export async function GET(request: Request) {
   if (!secret || given.length !== expected.length || !timingSafeEqual(given, expected)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  if (!pushConfigured()) return NextResponse.json({ error: "Push is not configured" }, { status: 503 });
+  // Does nothing outside its few days at the turn of the year. A failure here must not stop the reminders.
+  const wrapped = await sendWrappedMails().catch((err) => {
+    console.error("[cron/wrapped]", err);
+    return null;
+  });
+  if (!pushConfigured()) return NextResponse.json({ error: "Push is not configured", wrapped }, { status: 503 });
 
   const users = await prisma.pushDevice.findMany({ distinct: ["userId"], select: { userId: true } });
   let sent = 0;
@@ -35,5 +42,5 @@ export async function GET(request: Request) {
       }
     }
   }
-  return NextResponse.json({ users: users.length, sent, failed });
+  return NextResponse.json({ users: users.length, sent, failed, wrapped });
 }

@@ -2,6 +2,7 @@ import { Resend } from "resend";
 import { escapeHtml, renderEmailLayout } from "@/lib/email-layout";
 import { newLookEmail } from "@/lib/email-newlook";
 import { adminMessage } from "@/lib/email-admin-message";
+import { wrappedEmail } from "@/lib/email-wrapped";
 import { addressIsSuppressed, logEmail } from "@/lib/email-log";
 
 /**
@@ -175,6 +176,13 @@ export async function sendNewLookEmail(to: string, name: string) {
   const origin = process.env.NEXT_PUBLIC_APP_URL || "https://spentonline.in";
   const { subject, html, text } = newLookEmail(name, "https://github.com/gou8m/spent/releases/latest/download/spent.apk", `${origin}/email/new-look.png`);
   await send({ from: FROM_WELCOME, to, subject, html, text }, "new look announcement", origin);
+}
+
+/** The 30 December email. `ready` is false for someone with too few entries for a Wrapped. */
+export async function sendWrappedEmail(to: string, name: string, url: string, ready: boolean, kind: string) {
+  const origin = process.env.NEXT_PUBLIC_APP_URL || "https://spentonline.in";
+  const { subject, html, text } = wrappedEmail(name, url, `${origin}/email/wrapped-2026.gif`, ready);
+  await send({ from: FROM_WELCOME, to, subject, html, text }, kind, url);
 }
 
 /** A message the owner wrote in the dashboard, to one person. Logged like every other email. */

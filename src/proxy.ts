@@ -9,7 +9,7 @@ import { getMaintenance } from "@/lib/admin-settings";
  * API answers every request with the owner's message (a 503, which the app shows without signing anyone out).
  * The legal pages, the pages email links open and the dashboard itself always stay open.
  */
-const OPEN_PATHS = ["/AdminLogin", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/reset-password", "/downloads"];
+const OPEN_PATHS = ["/AdminLogin", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/reset-password", "/downloads", "/wrapped"];
 const ALWAYS_OPEN = ["/AdminLogin", "/terms", "/privacy", "/acceptable-use", "/contact", "/verify-email", "/verify-email-change", "/reset-password"];
 const under = (pathname: string, list: string[]) => list.some((p) => pathname === p || pathname.startsWith(p + "/"));
 
@@ -35,5 +35,5 @@ export default async function proxy(req: NextRequest) {
 export const config = {
   // Static and app-identity files stay as they are: the icons, service worker, the site's own files, email images and the
   // app-links file. The API is left alone except the app's /api/v1, which the maintenance switch covers.
-  matcher: ["/((?!api(?!/v1)|_next/static|_next/image|favicon.ico|icon|icons|apple-icon|sw.js|site|site.html|construction.html|email|\\.well-known|downloads).*)"],
+  matcher: ["/((?!api(?!/v1)|_next/static|_next/image|favicon.ico|icon|icons|apple-icon|sw.js|site|site.html|construction.html|email|wrapped-assets|\\.well-known|downloads).*)"],
 };

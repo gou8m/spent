@@ -8,6 +8,9 @@ const OWNER_EMAIL_SHA256 = "af0d12527dd40fddf71d1f3d53b58891a70b568b78b464803573
 const REQUIRED_ACTIVE_DAYS_PER_MONTH = 20;
 const REQUIRED_CONSECUTIVE_MONTHS = 6;
 
+/** Whether this is the app owner's own sign-in email. */
+export const isOwnerEmail = (email: string) => createHash("sha256").update(email.toLowerCase()).digest("hex") === OWNER_EMAIL_SHA256;
+
 /**
  * A verified badge for genuinely active users — not identity verification.
  * "Active" means logging at least one transaction that day. Requires
@@ -17,7 +20,7 @@ const REQUIRED_CONSECUTIVE_MONTHS = 6;
  * month rolls over). The app owner's account is verified unconditionally.
  */
 export const isUserVerified = cache(async (userId: string, email: string): Promise<boolean> => {
-  if (createHash("sha256").update(email.toLowerCase()).digest("hex") === OWNER_EMAIL_SHA256) return true;
+  if (isOwnerEmail(email)) return true;
 
   const rangeEnd = startOfMonth(new Date());
   const rangeStart = subMonths(rangeEnd, REQUIRED_CONSECUTIVE_MONTHS);

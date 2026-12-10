@@ -33,6 +33,17 @@ const nextConfig: NextConfig = {
         ],
       },
       {
+        // Someone's Wrapped: private to whoever holds the link, so never cached, indexed or passed on as a referrer,
+        // and the page may load only our own files.
+        source: "/wrapped/:token",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+          { key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" },
+        ],
+      },
+      {
         // The Android app download: always saved as a file, never served from a stale cache.
         source: "/downloads/:path*",
         headers: [
