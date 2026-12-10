@@ -87,13 +87,13 @@ object Alerts {
         return true
     }
 
-    /** Posts one notification; tapping it opens the Notifications screen. The same [id] replaces itself. */
+    /** Posts one notification; tapping it opens the Notifications screen (or Wrapped). The same [id] replaces itself. */
     fun show(context: Context, id: String, title: String, text: String) {
         ensureChannel(context)
         val open = PendingIntent.getActivity(
             context,
             2,
-            LaunchActions.intent(context, LaunchActions.NOTIFICATIONS),
+            LaunchActions.intent(context, if (id.startsWith("wrapped:")) LaunchActions.WRAPPED else LaunchActions.NOTIFICATIONS),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val notification = NotificationCompat.Builder(context, CHANNEL)

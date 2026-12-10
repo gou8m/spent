@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { sendWrappedEmail } from "@/lib/email";
-import { WRAPPED_FROM, WRAPPED_LINK, WRAPPED_MIN_ENTRIES, WRAPPED_YEAR } from "@/lib/wrapped";
+import { pushConfigured, sendToDevice } from "@/lib/fcm";
+import { WRAPPED_FROM, WRAPPED_LINK, WRAPPED_MIN_ENTRIES, WRAPPED_YEAR, wrappedPush } from "@/lib/wrapped";
 import { countEntries } from "@/lib/wrapped-data";
 
 /**
@@ -37,4 +38,37 @@ export async function sendWrappedMails(now = new Date()): Promise<{ sent: number
     await new Promise((resolve) => setTimeout(resolve, GAP_MS));
   }
   return { sent, failed };
+}
+
+/**
+ * The same days, the phone notification: once per person, to every phone they allowed alerts on. The "already sent"
+ * record is claimed before sending, and given back if nothing got through, so the next morning tries again.
+ */
+export async function sendWrappedPushes(now = new Date()): Promise<{ sent: number } | null> {
+  if (!wrappedMailDue(now) || !pushConfigured()) return null;
+  const devices = await prisma.pushDevice.findMany({ where: { user: { deletionDueAt: null } }, select: { token: true, userId: true } });
+  const byUser = new Map<string, string[]>();
+  for (const d of devices) byUser.set(d.userId, [...(byUser.get(d.userId) ?? []), d.token]);
+  const { alertId } = wrappedPush(true);
+  let sent = 0;
+  for (const [userId, tokens] of byUser) {
+    try {
+      const claimed = await prisma.pushSent.create({ data: { userId, alertId } }).then(() => true, () => false);
+      if (!claimed) continue;
+      const message = wrappedPush((await countEntries(userId)) >= WRAPPED_MIN_ENTRIES);
+      let reached = 0;
+      const dead: string[] = [];
+      for (const token of tokens) {
+        const result = await sendToDevice(token, { ...message, uid: userId });
+        if (result === "sent") reached++;
+        if (result === "dead") dead.push(token);
+      }
+      if (dead.length) await prisma.pushDevice.deleteMany({ where: { token: { in: dead } } });
+      if (reached === 0 && dead.length < tokens.length) await prisma.pushSent.deleteMany({ where: { userId, alertId } });
+      sent += reached;
+    } catch (err) {
+      console.error("[wrapped-push]", err);
+    }
+  }
+  return { sent };
 }

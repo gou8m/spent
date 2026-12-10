@@ -190,6 +190,13 @@ export function computeWrapped(input: { name: string; currency: string; txs: Wra
   };
 }
 
+/** The phone notification on 30 December. The app opens Wrapped when it is tapped (its id starts with "wrapped:"). */
+export const wrappedPush = (ready: boolean) => ({
+  alertId: `wrapped:${WRAPPED_YEAR}`,
+  title: ready ? `Your ${WRAPPED_YEAR} is wrapped` : "A new year is here",
+  body: ready ? "Tap to see where your year went." : `Start ${WRAPPED_YEAR + 1} fresh with Spent.`,
+});
+
 /**
  * The link in the email. On a phone with the app it opens Wrapped inside it; anywhere else the website sends it to
  * the home page, where the app can be downloaded. It carries nothing about the person: the app uses their sign-in.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeWrapped, wrappedOpen, WRAPPED_LINK, type WrappedTx } from "@/lib/wrapped";
+import { computeWrapped, wrappedOpen, WRAPPED_LINK, wrappedPush, type WrappedTx } from "@/lib/wrapped";
 import { wrappedEmail } from "@/lib/email-wrapped";
 
 const now = new Date("2026-12-30T09:00:00+05:30");
@@ -36,6 +36,13 @@ describe("wrapped dates", () => {
     expect(wrappedOpen(new Date("2026-12-29T23:59:00+05:30"))).toBe(false);
     expect(wrappedOpen(now)).toBe(true);
     expect(wrappedOpen(new Date("2027-02-01T00:00:00+05:30"))).toBe(false);
+  });
+});
+
+describe("wrapped notification", () => {
+  it("has an id the app knows to open Wrapped with, and different words without a story", () => {
+    expect(wrappedPush(true)).toMatchObject({ alertId: "wrapped:2026", title: "Your 2026 is wrapped" });
+    expect(wrappedPush(false).title).toBe("A new year is here");
   });
 });
 

@@ -14,6 +14,7 @@ object LaunchActions {
     const val ADD_INCOME = "app.spent.action.ADD_INCOME"
     const val TRANSACTIONS = "app.spent.action.TRANSACTIONS"
     const val NOTIFICATIONS = "app.spent.action.NOTIFICATIONS"
+    const val WRAPPED = "app.spent.action.WRAPPED"
 
     private val _pending = MutableStateFlow<String?>(null)
     val pending: StateFlow<String?> = _pending
@@ -22,6 +23,7 @@ object LaunchActions {
     fun handle(intent: Intent?) {
         when (val action = intent?.action) {
             ADD_EXPENSE, ADD_INCOME, TRANSACTIONS, NOTIFICATIONS -> _pending.value = action
+            WRAPPED -> AuthLinks.openWrapped()
         }
     }
 

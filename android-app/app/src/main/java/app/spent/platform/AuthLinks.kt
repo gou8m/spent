@@ -19,9 +19,14 @@ object AuthLinks {
     private val _sessionEnded = MutableStateFlow(false)
     val sessionEnded: StateFlow<Boolean> = _sessionEnded
 
-    /** Set when the "your year is wrapped" email was tapped; Wrapped opens once someone is signed in. */
+    /** Set when Wrapped was asked for from outside the app; it opens once someone is signed in. */
     private val _wrapped = MutableStateFlow(false)
     val wrapped: StateFlow<Boolean> = _wrapped
+
+    /** From the email link or the 30 December notification. */
+    fun openWrapped() {
+        _wrapped.value = true
+    }
 
     fun closeWrapped() {
         _wrapped.value = false
