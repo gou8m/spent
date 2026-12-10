@@ -1,19 +1,19 @@
 import { prisma } from "@/lib/db";
 import { isOwnerEmail } from "@/lib/verified";
-import { computeWrapped, wrappedOpen, WRAPPED_MIN_ENTRIES, WRAPPED_YEAR, type WrappedData } from "@/lib/wrapped";
+import { computeWrapped, wrappedOpen, wrappedYear, WRAPPED_MIN_ENTRIES, type WrappedData } from "@/lib/wrapped";
 
-/** The year in India's time, as the database stores moments. */
-const range = {
-  gte: new Date(`${WRAPPED_YEAR}-01-01T00:00:00+05:30`),
-  lt: new Date(`${WRAPPED_YEAR + 1}-01-01T00:00:00+05:30`),
-};
+/** That year in India's time, as the database stores moments. */
+const range = (year: number) => ({
+  gte: new Date(`${year}-01-01T00:00:00+05:30`),
+  lt: new Date(`${year + 1}-01-01T00:00:00+05:30`),
+});
 
 export async function loadWrapped(userId: string, now = new Date()): Promise<{ email: string; data: WrappedData } | null> {
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, name: true, currency: true, deletionDueAt: true } });
   if (!user || user.deletionDueAt) return null;
   const [txs, goals] = await Promise.all([
     prisma.transaction.findMany({
-      where: { userId, status: "COMPLETED", date: range },
+      where: { userId, status: "COMPLETED", date: range(wrappedYear(now)) },
       orderBy: { date: "asc" },
       select: { type: true, amount: true, currency: true, title: true, date: true, repaysLoanId: true, category: { select: { name: true } }, loan: { select: { id: true } } },
     }),
@@ -38,16 +38,17 @@ export async function wrappedStory(userId: string, now = new Date()): Promise<{ 
   return { story: found && canSeeWrapped(found.email, now) ? found.data : null };
 }
 
-export const countEntries = (userId: string) => prisma.transaction.count({ where: { userId, status: "COMPLETED", date: range } });
+export const countEntries = (userId: string, year: number) => prisma.transaction.count({ where: { userId, status: "COMPLETED", date: range(year) } });
 
 /**
  * What the app's Home screen asks: show the card or not. Everyone gets the card; `ready` is false for someone with
  * too few entries, who sees the "start fresh" screens instead of a story.
  */
 export async function wrappedCard(userId: string, now = new Date()): Promise<{ show: boolean; ready: boolean; year: number }> {
-  const hidden = { show: false, ready: false, year: WRAPPED_YEAR };
+  const year = wrappedYear(now);
+  const hidden = { show: false, ready: false, year };
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { email: true, deletionDueAt: true } });
   if (!user || user.deletionDueAt || !canSeeWrapped(user.email, now)) return hidden;
-  const ready = (await countEntries(userId)) >= WRAPPED_MIN_ENTRIES;
-  return { show: true, ready, year: WRAPPED_YEAR };
+  const ready = (await countEntries(userId, year)) >= WRAPPED_MIN_ENTRIES;
+  return { show: true, ready, year };
 }

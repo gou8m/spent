@@ -1,16 +1,19 @@
 import { escapeHtml } from "@/lib/email-layout";
 
+/** The picture for each year: ten designs are drawn ahead, up to 2035 (docs/design/wrapped/themes.js makes them). */
+export const wrappedPicture = (year: number) => `https://www.spentonline.in/email/wrapped-${year >= 2026 && year <= 2035 ? year : "any"}.png`;
+
 /**
- * The 30 December email, with the moving picture on top. Two versions: one for people who have a Wrapped, and one for
+ * The 30 December email, with that year's picture on top. Two versions: one for people who have a Wrapped, and one for
  * people with too few entries. Neither carries amounts or account details.
  */
-export function wrappedEmail(name: string, url: string, imageUrl: string, ready: boolean): { subject: string; html: string; text: string } {
+export function wrappedEmail(name: string, url: string, imageUrl: string, ready: boolean, year: number): { subject: string; html: string; text: string } {
   const first = name.trim().split(/\s+/)[0] || "there";
   const safe = escapeHtml(first);
   const link = escapeHtml(url);
 
-  const subject = ready ? `${first}, your 2026 is wrapped` : `${first}, a new year is here`;
-  const heading = ready ? `${safe}, your 2026<br>is wrapped.` : `Not enough entries<br>for your Wrapped.`;
+  const subject = ready ? `${first}, your ${year} is wrapped` : `${first}, a new year is here`;
+  const heading = ready ? `${safe}, your ${year}<br>is wrapped.` : `Not enough entries<br>for your Wrapped.`;
   const line = ready
     ? "A year of money, written down by you. It is waiting in the Spent app, with music."
     : `No worries, ${safe}. A new year is here, so start new with Spent.`;
@@ -32,7 +35,7 @@ ${rows.map(([t, d], i) => `<tr><td style="padding:17px 0;${i ? "border-top:1px s
 <div style="max-width:560px;margin:0 auto">
 <div style="text-align:center;font-size:26px;font-weight:800;letter-spacing:-1px;color:#2654F0">Spent.</div>
 <div style="margin-top:20px;border-radius:32px;overflow:hidden;background:#0B0E1C;text-align:center">
-<a href="${link}"><img src="${escapeHtml(imageUrl)}" width="560" alt="2026, wrapped" style="display:block;width:100%;height:auto;border:0"></a>
+<a href="${link}"><img src="${escapeHtml(imageUrl)}" width="560" alt="${year}, wrapped" style="display:block;width:100%;height:auto;border:0"></a>
 <div style="padding:28px 30px 40px">
 <div style="font-size:11.5px;font-weight:700;letter-spacing:2.4px;color:#8CA6FF">SPENT WRAPPED</div>
 <h1 style="margin:12px 0 0;font-size:${ready ? 36 : 30}px;line-height:1.15;letter-spacing:-1.2px;font-weight:800;color:#ffffff">${heading}</h1>
@@ -48,7 +51,7 @@ ${details}
 </div></div></body></html>`;
 
   const text = ready
-    ? `${first}, your 2026 is wrapped.\n\nA year of money, written down by you. Watch it in the Spent app:\n${url}\n\n${getApp}\n\nHappy New Year.\nFrom all of us at Spent.`
+    ? `${first}, your ${year} is wrapped.\n\nA year of money, written down by you. Watch it in the Spent app:\n${url}\n\n${getApp}\n\nHappy New Year.\nFrom all of us at Spent.`
     : `${first}, there were not enough entries for your Wrapped this year.\n\nNo worries. A new year is here, so start new with Spent.\n${url}\n\n${getApp}\n\nHappy New Year.\nFrom all of us at Spent.`;
   return { subject, html, text };
 }

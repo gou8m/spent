@@ -2,7 +2,7 @@ import { Resend } from "resend";
 import { escapeHtml, renderEmailLayout } from "@/lib/email-layout";
 import { newLookEmail } from "@/lib/email-newlook";
 import { adminMessage } from "@/lib/email-admin-message";
-import { wrappedEmail } from "@/lib/email-wrapped";
+import { wrappedEmail, wrappedPicture } from "@/lib/email-wrapped";
 import { addressIsSuppressed, logEmail } from "@/lib/email-log";
 
 /**
@@ -179,9 +179,8 @@ export async function sendNewLookEmail(to: string, name: string) {
 }
 
 /** The 30 December email. `ready` is false for someone with too few entries for a Wrapped. */
-export async function sendWrappedEmail(to: string, name: string, url: string, ready: boolean, kind: string) {
-  const origin = process.env.NEXT_PUBLIC_APP_URL || "https://spentonline.in";
-  const { subject, html, text } = wrappedEmail(name, url, `${origin}/email/wrapped-2026.gif`, ready);
+export async function sendWrappedEmail(to: string, name: string, url: string, ready: boolean, year: number, kind: string) {
+  const { subject, html, text } = wrappedEmail(name, url, wrappedPicture(year), ready, year);
   await send({ from: FROM_WELCOME, to, subject, html, text }, kind, url);
 }
 

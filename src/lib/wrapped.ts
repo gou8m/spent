@@ -2,13 +2,23 @@
  * Spent Wrapped: a person's year, worked out from their own entries. This file is pure (no database), so every figure
  * can be tested. "Spent" matches the app: completed expenses in the person's own currency.
  */
-export const WRAPPED_YEAR = 2026;
-export const WRAPPED_FROM = new Date("2026-12-30T00:00:00+05:30");
-export const WRAPPED_UNTIL = new Date("2027-02-01T00:00:00+05:30");
+const IST = 5.5 * 3_600_000;
+
+/** Wrapped comes every year. In January it is still about the year that just ended; from February, the new one. */
+export function wrappedYear(now: Date): number {
+  const india = new Date(now.getTime() + IST);
+  return india.getUTCMonth() === 0 ? india.getUTCFullYear() - 1 : india.getUTCFullYear();
+}
+/** It opens on 30 December and closes at the end of January (India's time). */
+export const wrappedFrom = (year: number) => new Date(`${year}-12-30T00:00:00+05:30`);
+const wrappedUntil = (year: number) => new Date(`${year + 1}-02-01T00:00:00+05:30`);
 /** Fewer entries than this and there is no story worth telling. */
 export const WRAPPED_MIN_ENTRIES = 10;
 
-export const wrappedOpen = (now: Date) => now >= WRAPPED_FROM && now < WRAPPED_UNTIL;
+export function wrappedOpen(now: Date): boolean {
+  const year = wrappedYear(now);
+  return now >= wrappedFrom(year) && now < wrappedUntil(year);
+}
 
 export interface WrappedTx {
   type: string;
@@ -44,7 +54,6 @@ export interface WrappedData {
   personality: { title: string; line: string; traits: string[] };
 }
 
-const IST = 5.5 * 3_600_000;
 const DAY = 86_400_000;
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -66,7 +75,7 @@ const mode = <T>(items: T[]): T | null => {
 };
 
 export function computeWrapped(input: { name: string; currency: string; txs: WrappedTx[]; goals: WrappedGoal[]; now: Date; year?: number }): WrappedData {
-  const year = input.year ?? WRAPPED_YEAR;
+  const year = input.year ?? wrappedYear(input.now);
   const yearDays = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / DAY;
   const lastDay = Math.min(yearDays - 1, Math.max(0, dayOf(input.now, year)));
   const txs = input.txs.filter((t) => { const d = dayOf(t.date, year); return d >= 0 && d < yearDays; });
@@ -191,10 +200,10 @@ export function computeWrapped(input: { name: string; currency: string; txs: Wra
 }
 
 /** The phone notification on 30 December. The app opens Wrapped when it is tapped (its id starts with "wrapped:"). */
-export const wrappedPush = (ready: boolean) => ({
-  alertId: `wrapped:${WRAPPED_YEAR}`,
-  title: ready ? `Your ${WRAPPED_YEAR} is wrapped` : "A new year is here",
-  body: ready ? "Tap to see where your year went." : `Start ${WRAPPED_YEAR + 1} fresh with Spent.`,
+export const wrappedPush = (ready: boolean, year: number) => ({
+  alertId: `wrapped:${year}`,
+  title: ready ? `Your ${year} is wrapped` : "A new year is here",
+  body: ready ? "Tap to see where your year went." : `Start ${year + 1} fresh with Spent.`,
 });
 
 /**
